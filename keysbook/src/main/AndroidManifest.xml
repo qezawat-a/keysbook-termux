@@ -49,6 +49,10 @@
             android:exported="false"
             android:label="@string/agent_title"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false" />
     </application>
 
 </manifest>

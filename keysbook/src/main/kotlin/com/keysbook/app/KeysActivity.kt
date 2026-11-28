@@ -35,9 +35,6 @@ class KeysActivity : Activity() {
         emptyView = findViewById(R.id.empty)
         findViewById<Button>(R.id.lock).setOnClickListener { lockVault() }
         findViewById<Button>(R.id.add).setOnClickListener { addKey() }
-        findViewById<Button>(R.id.agent).setOnClickListener {
-            startActivity(Intent(this, AgentActivity::class.java))
-        }
 
         adapter = KeyAdapter()
         listView.adapter = adapter
@@ -107,7 +104,7 @@ class KeysActivity : Activity() {
     private fun lockVault() {
         vault.lock()
         val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         }
         startActivity(intent)
         finish()
