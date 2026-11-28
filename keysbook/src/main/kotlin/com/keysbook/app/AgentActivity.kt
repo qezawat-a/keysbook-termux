@@ -186,13 +186,23 @@ class AgentActivity : Activity() {
 
     private fun runAgent(entry: Vault.Entry) {
         val client = LlmClient(entry.provider, entry.baseUrl, entry.apiKey)
-        val eng = AgentEngine(client, store.model, ToolBox(store), store.toolsEnabled, store.systemPrompt)
+        val skills = SkillStore(this)
+        val toolBox = ToolBox(store, skills)
+        val system = store.systemPrompt + skills.promptIndex()
+        val eng = AgentEngine(client, store.model, toolBox, store.toolsEnabled, system)
         engine = eng
         setRunning(true)
         val target = chat
+        val servers = McpStore(this).all().filter { it.enabled }
         Thread {
             var error: String? = null
             try {
+                if (store.toolsEnabled && servers.isNotEmpty()) {
+                    ui.post { setStatus("Connecting MCP servers…") }
+                    val report = toolBox.addMcpServers(servers)
+                    val failed = report.filter { it.contains("failed") }
+                    if (failed.isNotEmpty()) ui.post { toast(failed.joinToString("\n")) }
+                }
                 eng.run(target, object : AgentEngine.Events {
                     override fun onMessage(msg: ChatMessage) { ui.post { render() } }
                     override fun onUpdate(msg: ChatMessage) { ui.post { adapter.notifyDataSetChanged() } }
@@ -245,6 +255,8 @@ class AgentActivity : Activity() {
     private fun showMenu() {
         val items = arrayOf(
             "Chats",
+            "MCP servers",
+            "Skills",
             "System prompt",
             if (store.toolsEnabled) "Tools: ON (tap to turn off)" else "Tools: OFF (tap to turn on)",
             "Memory",
@@ -254,12 +266,14 @@ class AgentActivity : Activity() {
         AlertDialog.Builder(this).setItems(items) { _, i ->
             when (i) {
                 0 -> showChats()
-                1 -> editSystemPrompt()
-                2 -> { store.toolsEnabled = !store.toolsEnabled; toast(if (store.toolsEnabled) "Tools on" else "Tools off") }
-                3 -> showText("Memory", if (store.memoryFile.exists()) store.memoryFile.readText() else "(empty)")
-                4 -> showText("Workspace", store.workspace.walkTopDown().filter { it.isFile }
+                1 -> AgentManagers(this).showMcp()
+                2 -> AgentManagers(this).showSkills()
+                3 -> editSystemPrompt()
+                4 -> { store.toolsEnabled = !store.toolsEnabled; toast(if (store.toolsEnabled) "Tools on" else "Tools off") }
+                5 -> showText("Memory", if (store.memoryFile.exists()) store.memoryFile.readText() else "(empty)")
+                6 -> showText("Workspace", store.workspace.walkTopDown().filter { it.isFile }
                     .joinToString("\n") { it.relativeTo(store.workspace).path + "  (${it.length()} B)" }.ifBlank { "(empty)" })
-                5 -> { store.delete(chat.id); newChat() }
+                7 -> { store.delete(chat.id); newChat() }
             }
         }.show()
     }

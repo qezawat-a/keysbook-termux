@@ -28,9 +28,9 @@ class Tool(
             .put("parameters", parameters))
 }
 
-class ToolBox(private val store: AgentStore) {
+class ToolBox(private val store: AgentStore, private val skills: SkillStore) {
 
-    val tools: List<Tool> = listOf(
+    val tools: MutableList<Tool> = mutableListOf(
         Tool(
             "current_time",
             "Get the current date, time and timezone of the device.",
@@ -96,8 +96,58 @@ class ToolBox(private val store: AgentStore) {
             f.parentFile?.mkdirs()
             f.writeText(a.getString("content"))
             "wrote ${f.length()} bytes to ${a.getString("path")}"
+        },
+        Tool(
+            "load_skill",
+            "Load the full instructions of one of your skills by name.",
+            obj("name" to str("Skill name"))
+        ) { a ->
+            val s = skills.find(a.getString("name"))
+            if (s == null) "error: no skill named ${a.getString("name")}. Available: " +
+                skills.all().filter { it.enabled }.joinToString { it.name }
+            else "# Skill: ${s.name}\n\n${s.content}"
+        },
+        Tool(
+            "save_skill",
+            "Create or update a reusable skill (instructions for a recurring kind of task) so you can use it in future chats.",
+            obj("name" to str("Short skill name"), "description" to str("When to use it, one line"),
+                "content" to str("Full markdown instructions"))
+        ) { a ->
+            skills.upsert(Skill(a.getString("name").trim(), a.getString("description").trim(), a.getString("content")))
+            "skill saved: ${a.getString("name")}"
         }
     )
+
+    /**
+     * Connects to each enabled MCP server and adds its tools as
+     * mcp_<server>__<tool>. Returns one status line per server.
+     */
+    fun addMcpServers(servers: List<McpServer>): List<String> {
+        val report = mutableListOf<String>()
+        for (srv in servers.filter { it.enabled }) {
+            try {
+                val client = McpClient(srv)
+                val list = client.listTools()
+                val prefix = "mcp_" + clean(srv.name).take(16) + "__"
+                for (t in list) {
+                    val fname = (prefix + clean(t.name)).take(64)
+                    if (tools.any { it.name == fname }) continue
+                    val schema = t.inputSchema
+                    if (!schema.has("type")) schema.put("type", "object")
+                    if (!schema.has("properties")) schema.put("properties", JSONObject())
+                    tools.add(Tool(fname, "[MCP ${srv.name}] " + t.description.take(900), schema) { a ->
+                        client.callTool(t.name, a)
+                    })
+                }
+                report.add("${srv.name}: ${list.size} tools")
+            } catch (e: Throwable) {
+                report.add("${srv.name}: failed (${e.message})")
+            }
+        }
+        return report
+    }
+
+    private fun clean(s: String) = s.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
     fun schemas(): JSONArray = JSONArray().also { arr -> tools.forEach { arr.put(it.schema()) } }
 
