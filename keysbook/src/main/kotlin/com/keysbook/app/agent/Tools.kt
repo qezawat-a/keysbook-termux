@@ -98,6 +98,32 @@ class ToolBox(private val store: AgentStore, private val skills: SkillStore) {
             "wrote ${f.length()} bytes to ${a.getString("path")}"
         },
         Tool(
+            "create_artifact",
+            "Create a document or app the user can open, view and save: a complete HTML page/app (with inline CSS/JS), " +
+                "an SVG image, a Markdown document, or a code/text file. Use for reports, pages, games, charts, code deliverables.",
+            obj(
+                "title" to str("Short title"),
+                "type" to JSONObject().put("type", "string")
+                    .put("enum", JSONArray(listOf("html", "svg", "markdown", "code", "text")))
+                    .put("description", "Kind of artifact"),
+                "content" to str("The full content"),
+                "filename" to str("Optional file name with extension, e.g. app.html or main.py"),
+                required = listOf("title", "type", "content")
+            )
+        ) { a ->
+            val title = a.getString("title").trim()
+            val ext = when (a.optString("type")) {
+                "html" -> "html"; "svg" -> "svg"; "markdown" -> "md"; "text" -> "txt"; else -> "txt"
+            }
+            val base = a.optString("filename").trim().ifBlank {
+                title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "artifact" } + "." + ext
+            }.substringAfterLast('/')
+            val f = safe("artifacts/$base")
+            f.parentFile?.mkdirs()
+            f.writeText(a.getString("content"))
+            "artifact:artifacts/$base\ntitle:$title\nCreated artifact “$title” (${f.length()} bytes). The user can open it from the chat."
+        },
+        Tool(
             "load_skill",
             "Load the full instructions of one of your skills by name.",
             obj("name" to str("Skill name"))

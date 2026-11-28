@@ -49,6 +49,11 @@
             android:exported="false"
             android:label="@string/agent_title"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ArtifactActivity"
+            android:exported="false"
+            android:label="Artifact" />
     </application>
 
 </manifest>

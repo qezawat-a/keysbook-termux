@@ -50,6 +50,7 @@ class AgentActivity : Activity() {
 
     private val pendingImages = mutableListOf<Pair<String, String>>()  // name -> data URL
     private val pendingFiles = mutableListOf<Pair<String, String>>()   // name -> text
+    private val pendingMedia = mutableListOf<Triple<String, String, List<String>>>() // label, note, frames
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +77,7 @@ class AgentActivity : Activity() {
         findViewById<ImageButton>(R.id.plus).setOnClickListener { showAttachMenu() }
         send.setOnClickListener { if (running) stop() else sendMessage() }
         attachView.setOnClickListener { clearAttachments() }
+        list.setOnItemClickListener { _, _, pos, _ -> adapter.items.getOrNull(pos)?.let { openArtifact(it) } }
         list.setOnItemLongClickListener { _, _, pos, _ ->
             copy(adapter.items[pos].content); true
         }
@@ -172,9 +174,11 @@ class AgentActivity : Activity() {
         val entry = currentEntry()
         if (entry == null || store.model.isBlank()) { toast(getString(R.string.agent_need_model)); pickKey(); return }
         var text = input.text.toString().trim()
-        if (text.isEmpty() && pendingImages.isEmpty() && pendingFiles.isEmpty()) return
+        if (text.isEmpty() && pendingImages.isEmpty() && pendingFiles.isEmpty() && pendingMedia.isEmpty()) return
         pendingFiles.forEach { (name, body) -> text += "\n\n[Attached file: $name]\n```\n$body\n```" }
-        val msg = ChatMessage("user", text.trim(), images = pendingImages.map { it.second })
+        pendingMedia.forEach { text += "\n\n" + it.second }
+        val imgs = pendingImages.map { it.second } + pendingMedia.flatMap { it.third }
+        val msg = ChatMessage("user", text.trim(), images = imgs)
         if (chat.messages.isEmpty()) chat.title = text.lineSequence().first().take(48).ifBlank { "Chat" }
         chat.messages.add(msg)
         input.setText("")
@@ -257,6 +261,7 @@ class AgentActivity : Activity() {
             "Chats",
             "MCP servers",
             "Skills",
+            "Artifacts",
             "System prompt",
             if (store.toolsEnabled) "Tools: ON (tap to turn off)" else "Tools: OFF (tap to turn on)",
             "Memory",
@@ -268,12 +273,13 @@ class AgentActivity : Activity() {
                 0 -> showChats()
                 1 -> AgentManagers(this).showMcp()
                 2 -> AgentManagers(this).showSkills()
-                3 -> editSystemPrompt()
-                4 -> { store.toolsEnabled = !store.toolsEnabled; toast(if (store.toolsEnabled) "Tools on" else "Tools off") }
-                5 -> showText("Memory", if (store.memoryFile.exists()) store.memoryFile.readText() else "(empty)")
-                6 -> showText("Workspace", store.workspace.walkTopDown().filter { it.isFile }
+                3 -> showArtifacts()
+                4 -> editSystemPrompt()
+                5 -> { store.toolsEnabled = !store.toolsEnabled; toast(if (store.toolsEnabled) "Tools on" else "Tools off") }
+                6 -> showText("Memory", if (store.memoryFile.exists()) store.memoryFile.readText() else "(empty)")
+                7 -> showText("Workspace", store.workspace.walkTopDown().filter { it.isFile }
                     .joinToString("\n") { it.relativeTo(store.workspace).path + "  (${it.length()} B)" }.ifBlank { "(empty)" })
-                7 -> { store.delete(chat.id); newChat() }
+                8 -> { store.delete(chat.id); newChat() }
             }
         }.show()
     }
@@ -306,14 +312,19 @@ class AgentActivity : Activity() {
     // ---------- attachments ----------
 
     private fun showAttachMenu() {
-        val items = arrayOf("📷  Photo", "📄  File (text, code, JSON, CSV…)")
+        val items = arrayOf("📷  Photo", "🎬  Video", "📕  PDF", "📄  File (text, code, JSON, CSV…)")
         AlertDialog.Builder(this).setTitle(R.string.agent_attach).setItems(items) { _, i ->
-            val type = if (i == 0) "image/*" else "*/*"
+            val (type, req) = when (i) {
+                0 -> "image/*" to REQ_IMAGE
+                1 -> "video/*" to REQ_VIDEO
+                2 -> "application/pdf" to REQ_PDF
+                else -> "*/*" to REQ_FILE
+            }
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); setType(type)
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, i != 1)
             }
-            startActivityForResult(intent, if (i == 0) REQ_IMAGE else REQ_FILE)
+            startActivityForResult(intent, req)
         }.show()
     }
 
@@ -323,21 +334,38 @@ class AgentActivity : Activity() {
         val uris = mutableListOf<Uri>()
         data.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris.add(cd.getItemAt(i).uri) }
         if (uris.isEmpty()) data.data?.let { uris.add(it) }
-        for (u in uris) {
-            try {
-                val name = displayName(u)
-                if (requestCode == REQ_IMAGE || (contentResolver.getType(u) ?: "").startsWith("image/")) {
-                    pendingImages.add(name to imageDataUrl(u))
-                } else {
-                    val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                    val text = String(bytes, Charsets.UTF_8)
-                    pendingFiles.add(name to if (text.length > 60_000) text.take(60_000) + "\n…(truncated)" else text)
+        setStatus("Reading attachment…")
+        Thread {
+            for (u in uris) {
+                try {
+                    val name = displayName(u)
+                    val mime = contentResolver.getType(u) ?: ""
+                    when {
+                        requestCode == REQ_VIDEO || mime.startsWith("video/") -> {
+                            val ex = Media.videoFrames(this, u, name)
+                            ui.post { pendingMedia.add(Triple("🎬 $name", ex.note, ex.images)) }
+                        }
+                        requestCode == REQ_PDF || mime == "application/pdf" -> {
+                            val ex = Media.pdfPages(this, u, name)
+                            ui.post { pendingMedia.add(Triple("📕 $name", ex.note, ex.images)) }
+                        }
+                        requestCode == REQ_IMAGE || mime.startsWith("image/") -> {
+                            val url = imageDataUrl(u)
+                            ui.post { pendingImages.add(name to url) }
+                        }
+                        else -> {
+                            val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
+                            val text = String(bytes, Charsets.UTF_8)
+                            val body = if (text.length > 60_000) text.take(60_000) + "\n…(truncated)" else text
+                            ui.post { pendingFiles.add(name to body) }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    ui.post { toast("Could not read file: ${t.message}") }
                 }
-            } catch (t: Throwable) {
-                toast("Could not read file: ${t.message}")
             }
-        }
-        showAttachments()
+            ui.post { setStatus(null); showAttachments() }
+        }.start()
     }
 
     private fun imageDataUrl(u: Uri): String {
@@ -358,13 +386,45 @@ class AgentActivity : Activity() {
     }
 
     private fun showAttachments() {
-        val names = pendingImages.map { "🖼 " + it.first } + pendingFiles.map { "📄 " + it.first }
+        val names = pendingImages.map { "🖼 " + it.first } + pendingFiles.map { "📄 " + it.first } +
+            pendingMedia.map { "${it.first} (${it.third.size} img)" }
         attachView.text = names.joinToString("   ") + "   ✕"
         attachView.visibility = if (names.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun clearAttachments() {
-        pendingImages.clear(); pendingFiles.clear(); showAttachments()
+        pendingImages.clear(); pendingFiles.clear(); pendingMedia.clear(); showAttachments()
+    }
+
+    // ---------- artifacts ----------
+
+    private fun artifactOf(m: ChatMessage): Pair<String, String>? {
+        if (m.role != "tool" || !m.content.startsWith("artifact:")) return null
+        val lines = m.content.lines()
+        val path = lines[0].removePrefix("artifact:").trim()
+        val title = lines.getOrNull(1)?.removePrefix("title:")?.trim().orEmpty().ifBlank { path }
+        return path to title
+    }
+
+    private fun openArtifact(m: ChatMessage) {
+        val (path, title) = artifactOf(m) ?: return
+        openArtifactPath(path, title)
+    }
+
+    private fun openArtifactPath(path: String, title: String) {
+        startActivity(Intent(this, ArtifactActivity::class.java).apply {
+            putExtra(ArtifactActivity.EXTRA_PATH, path)
+            putExtra(ArtifactActivity.EXTRA_TITLE, title)
+        })
+    }
+
+    private fun showArtifacts() {
+        val dir = java.io.File(store.workspace, "artifacts")
+        val files = (dir.listFiles() ?: emptyArray()).filter { it.isFile }.sortedByDescending { it.lastModified() }
+        if (files.isEmpty()) { toast("No artifacts yet"); return }
+        AlertDialog.Builder(this).setTitle("Artifacts")
+            .setItems(files.map { it.name }.toTypedArray()) { _, i -> openArtifactPath("artifacts/" + files[i].name, files[i].name) }
+            .show()
     }
 
     // ---------- helpers ----------
@@ -400,6 +460,9 @@ class AgentActivity : Activity() {
             image.visibility = View.GONE
             text.visibility = View.VISIBLE
             text.textSize = 15f
+            text.setTextIsSelectable(true)
+            bubble.setOnClickListener(null)
+            bubble.isClickable = false
 
             when (m.role) {
                 "user" -> {
@@ -417,8 +480,16 @@ class AgentActivity : Activity() {
                     lp.leftMargin = dp(12); lp.rightMargin = dp(24)
                     bubble.setBackgroundResource(R.drawable.bg_bubble_tool)
                     text.textSize = 12f
-                    val body = m.content.let { if (it.length > 400) it.take(400) + "…" else it }
-                    text.text = "↳ ${m.name}: $body"
+                    val art = artifactOf(m)
+                    if (art != null) {
+                        text.textSize = 14f
+                        text.text = "📦 ${art.second}\nTap to open"
+                        text.setTextIsSelectable(false)
+                        bubble.setOnClickListener { openArtifact(m) }
+                    } else {
+                        val body = m.content.let { if (it.length > 400) it.take(400) + "…" else it }
+                        text.text = "↳ ${m.name}: $body"
+                    }
                 }
                 else -> {
                     row.gravity = Gravity.START
@@ -449,5 +520,7 @@ class AgentActivity : Activity() {
     companion object {
         private const val REQ_IMAGE = 41
         private const val REQ_FILE = 42
+        private const val REQ_VIDEO = 43
+        private const val REQ_PDF = 44
     }
 }
