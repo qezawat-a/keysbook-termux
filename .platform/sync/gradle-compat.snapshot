@@ -1,0 +1,3 @@
+M	keysbook
+D	keysbook	lib	androidx.databinding:viewbinding:8.7.3	IMPLEMENTATION	
+D	keysbook	lib	org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1	IMPLEMENTATION	

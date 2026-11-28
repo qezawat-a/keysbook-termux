@@ -8,21 +8,28 @@ output = "build/classes"
 
 [sourceSets.androidTest]
 scope = "TEST_IMPLEMENTATION"
-java = ["src/androidTest/kotlin"]
+aidl = ["src/androidTest/aidl"]
+assets = ["src/androidTest/assets"]
+java = ["src/androidTest/java", "src/androidTest/kotlin"]
+jniLibs = ["src/androidTest/jniLibs"]
 res = ["src/androidTest/res"]
+resources = ["src/androidTest/resources"]
 
 [sourceSets.buildConfig]
 scope = "IMPLEMENTATION"
+assets = ["src/buildConfig/assets"]
 java = ["src/buildConfig/kotlin"]
 res = ["src/buildConfig/res"]
 
 [sourceSets.composeResources]
 scope = "IMPLEMENTATION"
+assets = ["src/composeResources/assets"]
 java = ["src/composeResources/kotlin"]
 res = ["src/composeResources/res"]
 
 [sourceSets.debug]
 scope = "IMPLEMENTATION"
+assets = ["src/debug/assets"]
 java = ["src/debug/kotlin"]
 res = ["src/debug/res"]
 
@@ -39,18 +46,23 @@ scope = "IMPLEMENTATION"
 assets = ["src/release/assets"]
 java = ["src/release/kotlin"]
 res = ["src/release/res"]
+resources = ["src/release/resources"]
 
 [sourceSets.test]
 scope = "TEST_IMPLEMENTATION"
+aidl = ["src/test/aidl"]
+assets = ["src/test/assets"]
+jniLibs = ["src/test/jniLibs"]
 java = ["src/test/kotlin"]
 res = ["src/test/res"]
+resources = ["src/test/resources"]
 
 [dependencies]
-implementation = ["androidx.databinding:viewbinding:8.7.3", "kotlin-stdlib"]
+implementation = [{ platform = "com.google.firebase:firebase-bom:33.7.0" }, "com.google.firebase:firebase-analytics:22.1.2", { library = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1", exclude = ["org.jetbrains:annotations", "org.jetbrains.kotlin:kotlin-stdlib"] }, { library = "androidx.databinding:viewbinding:8.7.3", exclude = ["org.jetbrains:annotations"] }]
 
 [android]
 namespace = "com.keysbook.app"
-compileSdk = 36
+compileSdk = 34
 minSdk = 26
 targetSdk = 34
 manifest = "src/main/AndroidManifest.xml"
@@ -59,9 +71,10 @@ versionName = "1.0"
 isApplication = true
 manifestPlaceholders = []
 buildConfigFields = []
-buildTypes = [{ name = "debug", debuggable = true, minifyEnabled = false, shrinkResources = false, signingConfig = "keysbook-3" }, { name = "release", debuggable = false, minifyEnabled = false, shrinkResources = false, proguardFiles = ["proguard-android-optimize.txt", "proguard-rules.pro"], signingConfig = "keysbook-3" }]
-nonTransitiveRClass = false
-buildConfig = false
+buildTypes = [{ name = "debug", debuggable = true, minifyEnabled = true, shrinkResources = true, signingConfig = "keysbook" }, { name = "release", debuggable = true, minifyEnabled = true, shrinkResources = true, proguardFiles = ["proguard-android-optimize.txt", "proguard-rules.pro"], signingConfig = "keysbook" }]
+nonTransitiveRClass = true
+viewBinding = true
+serialization = true
 
 [composeResources]
 package = "com.keysbook.app.generated.resources"
