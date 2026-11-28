@@ -1,0 +1,142 @@
+package com.keysbook.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * Home screen shown after the vault is unlocked: four tiles for
+ * Keys, Agent, Models and Settings.
+ */
+class HomeActivity : Activity() {
+
+    private lateinit var vault: Vault
+    private lateinit var keysSub: TextView
+    private lateinit var modelsSub: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        vault = AppState.get(this)
+        if (!vault.unlocked) {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); return
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.bg))
+        }
+        // Header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.primary))
+            setPadding(dp(20), dp(22), dp(20), dp(22))
+        }
+        header.addView(TextView(this).apply {
+            text = "KeysBook"; textSize = 24f; setTextColor(Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        header.addView(TextView(this).apply {
+            text = "Your keys, models and agent"; textSize = 13f; setTextColor(getColor(R.color.text_muted))
+        })
+        root.addView(header)
+
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(14), dp(12), dp(12))
+        }
+        keysSub = TextView(this)
+        modelsSub = TextView(this)
+        grid.addView(row(
+            tile("🔑", "Keys", keysSub) { startActivity(Intent(this, KeysActivity::class.java)) },
+            tile("👤", "Agent", TextView(this).apply { text = "Chat, tools, MCP, skills" }) {
+                startActivity(Intent(this, AgentActivity::class.java))
+            }
+        ))
+        grid.addView(row(
+            tile("🧠", "Models", modelsSub) { pickKeyForModels() },
+            tile("⚙️", "Settings", TextView(this).apply { text = "Lock, updates, about" }) { showSettings() }
+        ))
+        root.addView(ScrollView(this).apply { addView(grid) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!vault.unlocked) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
+        val n = vault.entries.size
+        keysSub.text = if (n == 1) "1 key saved" else "$n keys saved"
+        modelsSub.text = if (n == 0) "Add a key first" else "List and test models"
+    }
+
+    private fun pickKeyForModels() {
+        val list = vault.entries
+        if (list.isEmpty()) { toast("Add a key first"); startActivity(Intent(this, KeysActivity::class.java)); return }
+        val open = { id: String ->
+            startActivity(Intent(this, ModelsActivity::class.java).putExtra(ModelsActivity.EXTRA_ID, id))
+        }
+        if (list.size == 1) { open(list[0].id); return }
+        AlertDialog.Builder(this).setTitle("Models for which key?")
+            .setItems(list.map { "${it.label.ifBlank { it.provider }} · ${it.provider}" }.toTypedArray()) { _, i ->
+                open(list[i].id)
+            }.show()
+    }
+
+    private fun showSettings() {
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Throwable) { "?" }
+        val items = arrayOf("🔒  Lock vault", "⬇️  Check for updates", "ℹ️  About (v$version)")
+        AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, i ->
+            when (i) {
+                0 -> lockVault()
+                1 -> startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/qezawat-a/keysbook-termux/releases/latest")))
+                2 -> AlertDialog.Builder(this).setTitle("KeysBook v$version")
+                    .setMessage("Encrypted API key vault, model tester and AI agent.")
+                    .setPositiveButton(R.string.ok, null).show()
+            }
+        }.show()
+    }
+
+    private fun lockVault() {
+        vault.lock()
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        })
+        finish()
+    }
+
+    private fun row(a: LinearLayout, b: LinearLayout) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a); addView(b)
+    }
+
+    private fun tile(icon: String, title: String, sub: TextView, onClick: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setBackgroundResource(R.drawable.bg_card)
+        setPadding(dp(12), dp(22), dp(12), dp(22))
+        isClickable = true
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(0, dp(150), 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
+        addView(TextView(context).apply { text = icon; textSize = 34f; gravity = Gravity.CENTER })
+        addView(TextView(context).apply {
+            text = title; textSize = 17f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(6), 0, dp(2))
+        })
+        sub.textSize = 12f; sub.setTextColor(getColor(R.color.text_muted)); sub.gravity = Gravity.CENTER
+        addView(sub)
+        setOnClickListener { onClick() }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}

@@ -96,7 +96,7 @@ class MainActivity : Activity() {
     }
 
     private fun openKeys() {
-        startActivity(Intent(this, KeysActivity::class.java))
+        startActivity(Intent(this, HomeActivity::class.java))
         finish()
     }
 

@@ -23,20 +23,6 @@
             android:textStyle="bold"
             android:textColor="#FFFFFFFF" />
 
-        <Button
-            android:id="@+id/agent"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="8dp"
-            android:background="@drawable/bg_button"
-            android:paddingLeft="14dp"
-            android:paddingRight="14dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:textColor="#FF0E130F"
-            android:text="@string/agent" />
 
         <Button
             android:id="@+id/lock"
