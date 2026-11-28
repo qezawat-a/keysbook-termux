@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     // Versions are declared once in the root build.gradle.kts.
     id("com.android.application")
@@ -6,7 +8,7 @@ plugins {
 
 // Load local keystore properties if present, for debug/release signing during local dev.
 val localKeystorePropsFile = rootProject.file("keystore.properties")
-val localKeystoreProps = java.util.Properties()
+val localKeystoreProps = Properties()
 var localHasUsableKeystore = false
 if (localKeystorePropsFile.canRead()) {
     localKeystorePropsFile.inputStream().use { localKeystoreProps.load(it) }
