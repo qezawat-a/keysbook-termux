@@ -58,7 +58,7 @@ res = ["src/test/res"]
 resources = ["src/test/resources"]
 
 [dependencies]
-implementation = ["androidx.databinding:viewbinding:8.7.3", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1", "com.google.firebase:firebase-analytics:"]
+implementation = ["androidx.databinding:viewbinding:8.7.3", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1", "kotlin-stdlib"]
 
 [android]
 namespace = "com.keysbook.app"

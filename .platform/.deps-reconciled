@@ -1,0 +1,5 @@
+v=7
+g=3
+repos=https://repo1.maven.org/maven2,https://dl.google.com/android/maven2,https://github.com/qezawat-a/keysbook-termux.git,https://plugins.gradle.org/m2,https://jitpack.io,https://central.sonatype.com/repository/maven-snapshots
+keysbook|androidx.databinding:viewbinding:8.7.3|
+keysbook|org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1|
