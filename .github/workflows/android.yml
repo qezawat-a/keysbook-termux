@@ -27,4 +27,4 @@ jobs:
           gradle-version: 8.10
 
       - name: Build
-        run: gradld :keysbook:build
+        run: gradle :keysbook:assembleDebug --no-daemon
