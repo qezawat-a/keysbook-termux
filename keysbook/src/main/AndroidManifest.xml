@@ -43,6 +43,12 @@
             android:name=".ModelsActivity"
             android:exported="false"
             android:label="@string/models_label" />
+
+        <activity
+            android:name=".AgentActivity"
+            android:exported="false"
+            android:label="@string/agent_title"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

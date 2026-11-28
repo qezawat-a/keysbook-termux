@@ -35,6 +35,9 @@ class KeysActivity : Activity() {
         emptyView = findViewById(R.id.empty)
         findViewById<Button>(R.id.lock).setOnClickListener { lockVault() }
         findViewById<Button>(R.id.add).setOnClickListener { addKey() }
+        findViewById<Button>(R.id.agent).setOnClickListener {
+            startActivity(Intent(this, AgentActivity::class.java))
+        }
 
         adapter = KeyAdapter()
         listView.adapter = adapter
