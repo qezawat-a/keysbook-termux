@@ -55,6 +55,25 @@ class AgentEngine(
 
             draft.toolCalls = reply.toolCalls
             events.onUpdate(draft)
+
+            // The model ran out of output tokens (or the stream dropped): ask it to go on
+            // and append the rest to the same bubble, so long answers are never cut off.
+            var cont = 0
+            var last = reply
+            while (last.toolCalls == null && (last.finishReason == "length" || last.finishReason == "interrupted") &&
+                cont < MAX_CONTINUES && !client.cancelled && draft.content.isNotEmpty()) {
+                cont++
+                events.onStatus("Continuing long answer ($cont)…")
+                val more = buildList {
+                    addAll(wire)
+                    add(ChatMessage("assistant", draft.content))
+                    add(ChatMessage("user", "Your previous message was cut off. Continue exactly where it stopped, " +
+                        "starting mid-word if needed. Do not repeat anything and do not add any preface."))
+                }
+                last = client.chat(model, more, null, listener)
+            }
+            if (cont > 0) events.onUpdate(draft)
+
             val calls = reply.toolCalls ?: return
             if (calls.length() == 0) return
 
@@ -77,6 +96,7 @@ class AgentEngine(
 
     companion object {
         const val MAX_STEPS = 12
+        const val MAX_CONTINUES = 4
 
         fun describeCalls(calls: JSONArray?): String {
             if (calls == null) return ""

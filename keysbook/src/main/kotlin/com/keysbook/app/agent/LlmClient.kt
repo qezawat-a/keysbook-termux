@@ -39,12 +39,30 @@ class LlmClient(
         try { conn?.disconnect() } catch (_: Throwable) {}
     }
 
+    /** Output token cap sent to the model; dropped for good if the provider rejects it. */
+    @Volatile private var maxTokens: Int? = 16384
+
     fun chat(model: String, messages: List<ChatMessage>, tools: JSONArray?, listener: Listener): Reply {
+        try {
+            return chatOnce(model, messages, tools, listener)
+        } catch (e: HttpError) {
+            val b = e.body.lowercase()
+            if (maxTokens != null && e.code in 400..422 &&
+                (b.contains("max_tokens") || b.contains("max_completion") || b.contains("maximum context") ||
+                    b.contains("context length") || b.contains("too large"))) {
+                maxTokens = if (maxTokens!! > 4096) 4096 else null
+                return chat(model, messages, tools, listener)
+            }
+            throw e
+        }
+    }
+
+    private fun chatOnce(model: String, messages: List<ChatMessage>, tools: JSONArray?, listener: Listener): Reply {
         cancelled = false
         val body = JSONObject().apply {
             put("model", model)
             put("stream", true)
-            put("max_tokens", 4096)
+            maxTokens?.let { put("max_tokens", it) }
             put("messages", toWire(messages))
             if (tools != null && tools.length() > 0) {
                 put("tools", tools)
@@ -93,16 +111,19 @@ class LlmClient(
                 val tc = msg.optJSONArray("tool_calls")
                 return Reply(text.toString(), "", if (tc != null && tc.length() > 0) tc else null, finish)
             }
+            var sawEnd = false
             while (!cancelled) {
-                val line = reader.readLine() ?: break
+                val line = try { reader.readLine() } catch (t: java.io.IOException) {
+                    if (cancelled) null else { finish = finish.ifBlank { "interrupted" }; null }
+                } ?: break
                 if (!line.startsWith("data:")) continue
                 val data = line.substring(5).trim()
-                if (data == "[DONE]") break
+                if (data == "[DONE]") { sawEnd = true; break }
                 if (data.isEmpty()) continue
                 val o = try { JSONObject(data) } catch (_: Throwable) { continue }
                 o.optJSONObject("error")?.let { throw HttpError(500, it.toString()) }
                 val choice = o.optJSONArray("choices")?.optJSONObject(0) ?: continue
-                choice.optString("finish_reason").takeIf { it.isNotBlank() && it != "null" }?.let { finish = it }
+                choice.optString("finish_reason").takeIf { it.isNotBlank() && it != "null" }?.let { finish = it; sawEnd = true }
                 val delta = choice.optJSONObject("delta") ?: continue
 
                 val r = delta.optString("reasoning_content").ifEmpty { delta.optString("reasoning") }
@@ -130,6 +151,7 @@ class LlmClient(
                     }
                 }
             }
+            if (!sawEnd && !cancelled && finish.isBlank()) finish = "interrupted"
         }
         conn = null
         val tc = JSONArray()

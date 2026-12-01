@@ -79,7 +79,7 @@ class AgentActivity : Activity() {
         attachView.setOnClickListener { clearAttachments() }
         list.setOnItemClickListener { _, _, pos, _ -> adapter.items.getOrNull(pos)?.let { openArtifact(it) } }
         list.setOnItemLongClickListener { _, _, pos, _ ->
-            copy(adapter.items[pos].content); true
+            adapter.items.getOrNull(pos)?.let { messageActions(it) }; true
         }
 
         store.load(store.lastChatId)?.let { chat = it }
@@ -429,6 +429,32 @@ class AgentActivity : Activity() {
 
     // ---------- helpers ----------
 
+    private fun codeBlocks(text: String): List<String> =
+        Regex("```[^\\n]*\\n([\\s\\S]*?)```").findAll(text).map { it.groupValues[1].trimEnd() }.toList()
+
+    private fun messageActions(m: ChatMessage) {
+        if (m.content.isBlank()) return
+        val blocks = codeBlocks(m.content)
+        val labels = mutableListOf("⧉  Copy all", "✎  Select text")
+        if (blocks.size == 1) labels.add("⌨  Copy code block")
+        if (blocks.size > 1) labels.add("⌨  Copy code blocks (${blocks.size})")
+        labels.add("⤴  Share")
+        AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, i ->
+            when (labels[i].substring(0, 1)) {
+                "⧉" -> copy(m.content)
+                "✎" -> showText("Select text", m.content)
+                "⌨" -> if (blocks.size == 1) copy(blocks[0]) else
+                    AlertDialog.Builder(this).setTitle("Copy which block?")
+                        .setItems(blocks.mapIndexed { n, b -> "${n + 1}. " + b.lineSequence().first().take(60) }.toTypedArray()) { _, k ->
+                            copy(blocks[k])
+                        }.setNeutralButton("All") { _, _ -> copy(blocks.joinToString("\n\n")) }.show()
+                "⤴" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, m.content)
+                }, "Share"))
+            }
+        }.show()
+    }
+
     private fun copy(text: String) {
         val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cb.setPrimaryClip(ClipData.newPlainText("KeysBook Agent", text))
@@ -460,9 +486,16 @@ class AgentActivity : Activity() {
             image.visibility = View.GONE
             text.visibility = View.VISIBLE
             text.textSize = 15f
-            text.setTextIsSelectable(true)
             bubble.setOnClickListener(null)
             bubble.isClickable = false
+            val actions = v.findViewById<LinearLayout>(R.id.actions)
+            actions.visibility = View.GONE
+            (actions.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.START
+            bubble.setOnLongClickListener { messageActions(m); true }
+            text.setOnLongClickListener { messageActions(m); true }
+            v.findViewById<TextView>(R.id.act_copy).setOnClickListener { copy(m.content) }
+            v.findViewById<TextView>(R.id.act_select).setOnClickListener { showText("Select text", m.content) }
+            v.findViewById<TextView>(R.id.act_more).setOnClickListener { messageActions(m) }
 
             when (m.role) {
                 "user" -> {
@@ -470,6 +503,10 @@ class AgentActivity : Activity() {
                     lp.leftMargin = dp(48); lp.rightMargin = 0
                     bubble.setBackgroundResource(R.drawable.bg_bubble_user)
                     text.text = m.content
+                    if (m.content.isNotBlank()) {
+                        actions.visibility = View.VISIBLE
+                        (actions.layoutParams as LinearLayout.LayoutParams).gravity = Gravity.END
+                    }
                     if (m.images.isNotEmpty()) {
                         image.visibility = View.VISIBLE
                         image.setImageBitmap(decodeThumb(m.images.first()))
@@ -497,6 +534,7 @@ class AgentActivity : Activity() {
                     bubble.setBackgroundResource(R.drawable.bg_bubble_ai)
                     text.text = m.content.ifEmpty { if (m.toolCalls == null) "…" else "" }
                     if (m.content.isEmpty() && m.toolCalls != null) text.visibility = View.GONE
+                    if (m.content.isNotBlank() && !(running && pos == items.lastIndex)) actions.visibility = View.VISIBLE
                     if (m.reasoning.isNotBlank()) {
                         reasoning.visibility = View.VISIBLE
                         reasoning.text = "💭 " + m.reasoning.trim().takeLast(400)
