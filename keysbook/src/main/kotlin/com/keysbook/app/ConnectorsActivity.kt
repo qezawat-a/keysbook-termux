@@ -24,6 +24,8 @@ import com.keysbook.app.agent.ConnectorHttp
 import com.keysbook.app.agent.ConnectorSpec
 import com.keysbook.app.agent.ConnectorStore
 import com.keysbook.app.agent.McpStore
+import com.keysbook.app.agent.PhoneApp
+import com.keysbook.app.agent.PhoneApps
 import java.util.UUID
 
 /**
@@ -67,6 +69,11 @@ class ConnectorsActivity : Activity() {
 
     override fun finish() { super.finish(); Ui.exit(this) }
 
+    override fun onResume() {
+        super.onResume()
+        if (::content.isInitialized && content.childCount > 0) render()
+    }
+
     private fun render(animate: Boolean = false) {
         content.removeAllViews()
         val saved = store.all()
@@ -87,7 +94,16 @@ class ConnectorsActivity : Activity() {
             grid(cards).forEach { content.addView(it); animated.add(it) }
         }
 
-        section("APPS").also { content.addView(it); animated.add(it) }
+        section("ON THIS PHONE").also { content.addView(it); animated.add(it) }
+        grid(PhoneApps.all.map { p ->
+            val inst = PhoneApps.installed(this, p)
+            val on = inst && PhoneApps.enabled(this, p)
+            card(p.icon, p.name, when { on -> "Connected · agent can use it"; inst -> "Installed · tap to connect"; else -> "Not installed" }, on) {
+                openPhoneApp(p)
+            }
+        }).forEach { content.addView(it); animated.add(it) }
+
+        section("APPS · API").also { content.addView(it); animated.add(it) }
         val available = ConnectorCatalog.all.filter { s -> connected.none { it.id == s.id } }
         grid(available.map { s -> card(s.icon, s.name, s.blurb, false) { openSpec(s) } })
             .forEach { content.addView(it); animated.add(it) }
@@ -142,6 +158,25 @@ class ConnectorsActivity : Activity() {
             if (c.token.isBlank()) { token.error = "Required"; return@setOnClickListener }
             runTest(c, status)
         }
+    }
+
+    private fun openPhoneApp(p: PhoneApp) {
+        val inst = PhoneApps.installed(this, p)
+        val b = AlertDialog.Builder(this).setTitle("${p.icon}  ${p.name}")
+        if (!inst) {
+            b.setMessage("${p.name} is not installed on this phone. Install it, then come back to connect.")
+                .setPositiveButton("Install") { _, _ -> PhoneApps.store(this, p) }
+                .setNegativeButton(R.string.cancel, null).show()
+            return
+        }
+        val on = PhoneApps.enabled(this, p)
+        b.setMessage(p.blurb + ".\n\nConnected by app link: KeysBook opens ${p.name} and hands it your text. " +
+                "The answer stays in ${p.name}; Android does not let other apps read it.")
+            .setPositiveButton(if (on) "Disconnect" else "Connect") { _, _ ->
+                PhoneApps.setEnabled(this, p, !on); toast(if (on) "${p.name} disconnected" else "${p.name} connected"); render()
+            }
+            .setNeutralButton("Open app") { _, _ -> PhoneApps.open(this, p) }
+            .setNegativeButton(R.string.cancel, null).show()
     }
 
     private fun editCustom(existing: Connector?) {
