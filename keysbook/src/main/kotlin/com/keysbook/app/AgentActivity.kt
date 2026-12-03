@@ -47,6 +47,7 @@ class AgentActivity : Activity() {
     private var chat = Chat()
     private var engine: AgentEngine? = null
     private var running = false
+    private lateinit var speaker: Speaker
 
     private val pendingImages = mutableListOf<Pair<String, String>>()  // name -> data URL
     private val pendingFiles = mutableListOf<Pair<String, String>>()   // name -> text
@@ -61,6 +62,8 @@ class AgentActivity : Activity() {
             startActivity(Intent(this, MainActivity::class.java)); finish(); return
         }
         store = AgentStore(this)
+        speaker = Speaker(this) { ui.post { adapter.notifyDataSetChanged() } }
+        speaker.onError = { m -> ui.post { toast(m) } }
 
         list = findViewById(R.id.messages)
         input = findViewById(R.id.input)
@@ -85,6 +88,11 @@ class AgentActivity : Activity() {
         store.load(store.lastChatId)?.let { chat = it }
         refreshModelLabel()
         render()
+    }
+
+    override fun onDestroy() {
+        if (::speaker.isInitialized) speaker.shutdown()
+        super.onDestroy()
     }
 
     // ---------- model ----------
@@ -226,6 +234,9 @@ class AgentActivity : Activity() {
                     if (it.role == "assistant" && it.content.isBlank() && it.toolCalls == null) target.messages.remove(it)
                 }
                 if (error != null) target.messages.add(ChatMessage("assistant", "⚠️ $error"))
+                else if (speaker.autoRead && target === chat) target.messages.lastOrNull()?.let {
+                    if (it.role == "assistant" && it.content.isNotBlank()) speaker.speak(it.content, vault)
+                }
                 store.save(target)
                 setRunning(false)
                 setStatus(null)
@@ -271,7 +282,8 @@ class AgentActivity : Activity() {
             if (store.toolsEnabled) "Tools: ON (tap to turn off)" else "Tools: OFF (tap to turn on)",
             "Memory",
             "Workspace files",
-            "Delete this chat"
+            "Delete this chat",
+            "🔊 Voice (TTS)"
         )
         AlertDialog.Builder(this).setItems(items) { _, i ->
             when (i) {
@@ -285,6 +297,7 @@ class AgentActivity : Activity() {
                 7 -> showText("Workspace", store.workspace.walkTopDown().filter { it.isFile }
                     .joinToString("\n") { it.relativeTo(store.workspace).path + "  (${it.length()} B)" }.ifBlank { "(empty)" })
                 8 -> { store.delete(chat.id); newChat() }
+                9 -> voiceSettings()
             }
         }.show()
     }
@@ -437,6 +450,114 @@ class AgentActivity : Activity() {
     private fun codeBlocks(text: String): List<String> =
         Regex("```[^\\n]*\\n([\\s\\S]*?)```").findAll(text).map { it.groupValues[1].trimEnd() }.toList()
 
+    private fun voiceSettings() {
+        val pad = dp(20)
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, dp(8)) }
+        fun label(t: String) = TextView(this).apply {
+            text = t; textSize = 11f; letterSpacing = 0.08f; setTextColor(getColor(R.color.text_muted)); setPadding(0, dp(12), 0, dp(4))
+        }
+        fun field(hint: String, value: String) = EditText(this).apply {
+            this.hint = hint; setText(value); textSize = 14f; setSingleLine(true)
+            setBackgroundResource(R.drawable.bg_input); setPadding(dp(12), dp(10), dp(12), dp(10))
+            setTextColor(getColor(R.color.text)); setHintTextColor(getColor(R.color.text_muted))
+        }
+        val modes = RadioGroup(this)
+        val rbSystem = RadioButton(this).apply { id = View.generateViewId(); text = "Phone voice (installed TTS engines, offline-capable)"; setTextColor(getColor(R.color.text)) }
+        val rbApi = RadioButton(this).apply { id = View.generateViewId(); text = "AI voice from my keys (OpenAI-compatible /audio/speech)"; setTextColor(getColor(R.color.text)) }
+        modes.addView(rbSystem); modes.addView(rbApi)
+        form.addView(label("MODE")); form.addView(modes)
+
+        val systemBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var engine = speaker.engine
+        val engineBtn = Button(this).apply { text = "Engine: " + engine.ifBlank { "phone default" }; isAllCaps = false }
+        engineBtn.setOnClickListener {
+            speaker.engines { list ->
+                if (list.isEmpty()) { toast("No TTS engine found"); return@engines }
+                val all = listOf("" to "Phone default") + list
+                AlertDialog.Builder(this).setTitle("TTS engine")
+                    .setItems(all.map { if (it.first.isBlank()) it.second else "${it.second}\n${it.first}" }.toTypedArray()) { _, i ->
+                        engine = all[i].first; engineBtn.text = "Engine: " + all[i].second
+                    }.show()
+            }
+        }
+        systemBox.addView(label("ENGINE")); systemBox.addView(engineBtn)
+        systemBox.addView(TextView(this).apply {
+            text = "Tip: install MultiTTS (Edge voices) or a local engine like Sherpa / RHVoice, then pick it here. For Persian choose a voice that supports fa."
+            textSize = 12f; setTextColor(getColor(R.color.text_muted)); setPadding(0, dp(6), 0, 0)
+        })
+        systemBox.addView(Button(this).apply {
+            text = "Open phone TTS settings"; isAllCaps = false
+            setOnClickListener {
+                try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+                catch (_: Throwable) { toast("Not available on this phone") }
+            }
+        })
+        form.addView(systemBox)
+
+        val apiBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var entryId = speaker.apiEntryId
+        val keyBtn = Button(this).apply {
+            isAllCaps = false
+            text = "Key: " + (vault.find(entryId)?.let { "${it.provider} ${it.label}".trim() } ?: "choose…")
+        }
+        keyBtn.setOnClickListener {
+            val entries = vault.entries
+            if (entries.isEmpty()) { toast("Add a key first"); return@setOnClickListener }
+            AlertDialog.Builder(this).setTitle("Voice API key")
+                .setItems(entries.map { "${it.provider}  ${it.label}".trim() }.toTypedArray()) { _, i ->
+                    entryId = entries[i].id; keyBtn.text = "Key: ${entries[i].provider} ${entries[i].label}".trim()
+                }.show()
+        }
+        val model = field("Model, e.g. tts-1, gpt-4o-mini-tts", speaker.apiModel)
+        val voice = field("Voice, e.g. alloy, nova, shimmer", speaker.apiVoice)
+        apiBox.addView(label("KEY")); apiBox.addView(keyBtn)
+        apiBox.addView(label("MODEL")); apiBox.addView(model)
+        apiBox.addView(label("VOICE")); apiBox.addView(voice)
+        form.addView(apiBox)
+
+        val rateLabel = label("")
+        val rate = SeekBar(this).apply { max = 20; progress = ((speaker.rate - 0.5f) * 10).toInt().coerceIn(0, 20) }
+        fun rateText() { rateLabel.text = "SPEED · " + String.format("%.1fx", 0.5f + rate.progress / 10f) }
+        rateText()
+        rate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) = rateText()
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        form.addView(rateLabel); form.addView(rate)
+        val auto = CheckBox(this).apply { text = "Read every new answer aloud"; isChecked = speaker.autoRead; setTextColor(getColor(R.color.text)) }
+        form.addView(auto)
+
+        fun show(api: Boolean) {
+            systemBox.visibility = if (api) View.GONE else View.VISIBLE
+            apiBox.visibility = if (api) View.VISIBLE else View.GONE
+        }
+        modes.setOnCheckedChangeListener { _, id -> show(id == rbApi.id) }
+        modes.check(if (speaker.mode == "api") rbApi.id else rbSystem.id)
+        show(speaker.mode == "api")
+
+        fun apply() {
+            speaker.mode = if (modes.checkedRadioButtonId == rbApi.id) "api" else "system"
+            speaker.engine = engine
+            speaker.apiEntryId = entryId
+            speaker.apiModel = model.text.toString().trim().ifBlank { "tts-1" }
+            speaker.apiVoice = voice.text.toString().trim().ifBlank { "alloy" }
+            speaker.rate = 0.5f + rate.progress / 10f
+            speaker.autoRead = auto.isChecked
+        }
+        val d = AlertDialog.Builder(this).setTitle("🔊  Voice")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton(R.string.save) { _, _ -> apply(); toast("Voice saved") }
+            .setNeutralButton("Test", null)
+            .setNegativeButton(R.string.cancel, null).show()
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            apply()
+            val sample = if (Regex("[\\u0600-\\u06FF]").containsMatchIn(chat.messages.lastOrNull()?.content.orEmpty()))
+                "سلام! این صدای ایجنت KeysBook است." else "Hi! This is the KeysBook agent speaking."
+            speaker.speak(sample, vault)
+        }
+    }
+
     private fun messageActions(m: ChatMessage) {
         if (m.content.isBlank()) return
         val blocks = codeBlocks(m.content)
@@ -499,6 +620,11 @@ class AgentActivity : Activity() {
             bubble.setOnLongClickListener { messageActions(m); true }
             text.setOnLongClickListener { messageActions(m); true }
             v.findViewById<TextView>(R.id.act_copy).setOnClickListener { copy(m.content) }
+            val speak = v.findViewById<TextView>(R.id.act_speak)
+            val isSpeaking = speaker.current != null && speaker.current === m.content
+            speak.text = if (isSpeaking) "⏹ Stop" else "🔊 Listen"
+            speak.visibility = if (m.role == "assistant") View.VISIBLE else View.GONE
+            speak.setOnClickListener { if (isSpeaking) speaker.stop() else speaker.speak(m.content, vault) }
             v.findViewById<TextView>(R.id.act_select).setOnClickListener { showText("Select text", m.content) }
             v.findViewById<TextView>(R.id.act_more).setOnClickListener { messageActions(m) }
 
