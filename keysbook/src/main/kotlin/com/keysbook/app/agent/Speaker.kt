@@ -18,6 +18,7 @@ import java.util.Locale
  * Reads agent answers aloud.
  *  - "system": any TTS engine installed on the phone (Google, Samsung, MultiTTS with
  *    Edge voices, Sherpa/RHVoice local models, ...). Works offline when the engine does.
+ *  - "edge": Microsoft Edge neural voices (Dilara / Farid for Persian), free, online.
  *  - "api": an OpenAI-compatible /audio/speech endpoint using a key from the vault.
  */
 class Speaker(private val context: Context, private val onState: (Boolean) -> Unit) {
@@ -53,6 +54,12 @@ class Speaker(private val context: Context, private val onState: (Boolean) -> Un
     var apiModel: String
         get() = prefs.getString("api_model", "tts-1") ?: "tts-1"
         set(v) = prefs.edit().putString("api_model", v).apply()
+    var edgeVoiceFa: String
+        get() = prefs.getString("edge_fa", "fa-IR-DilaraNeural") ?: "fa-IR-DilaraNeural"
+        set(v) = prefs.edit().putString("edge_fa", v).apply()
+    var edgeVoiceOther: String
+        get() = prefs.getString("edge_other", "en-US-AvaMultilingualNeural") ?: "en-US-AvaMultilingualNeural"
+        set(v) = prefs.edit().putString("edge_other", v).apply()
     var apiVoice: String
         get() = prefs.getString("api_voice", "alloy") ?: "alloy"
         set(v) = prefs.edit().putString("api_voice", v).apply()
@@ -109,7 +116,7 @@ class Speaker(private val context: Context, private val onState: (Boolean) -> Un
 
     private fun speakSystem(text: String, gen: Int) = withTts { t ->
         if (gen != generation) return@withTts
-        val lang = if (Regex("[\\u0600-\\u06FF]").containsMatchIn(text)) Locale("fa", "IR") else Locale.getDefault()
+        val lang = if (isPersian(text)) Locale("fa", "IR") else Locale.getDefault()
         val res = t.setLanguage(lang)
         if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
             if (lang.language == "fa") error("This TTS engine has no Persian voice. Pick another engine in Voice settings.")
@@ -156,6 +163,52 @@ class Speaker(private val context: Context, private val onState: (Boolean) -> Un
         }.start()
     }
 
+    // ---------- Edge engine ----------
+
+    private val edgeFiles = java.util.Collections.synchronizedList(mutableListOf<File>())
+    @Volatile private var edgeDone = false
+
+    private fun speakEdge(text: String, gen: Int) {
+        edgeFiles.clear(); edgeDone = false
+        val persian = isPersian(text)
+        val voice = if (persian) edgeVoiceFa else edgeVoiceOther
+        val pct = ((rate - 1f) * 100).toInt()
+        Thread {
+            try {
+                // Small first piece so playback starts fast; the rest follows while it plays.
+                val first = chunks(text, 300).first()
+                val parts = listOf(first) + chunks(text.substring(first.length).trim(), 2500).filter { it.isNotBlank() }
+                parts.forEachIndexed { i, part ->
+                    if (gen != generation) return@Thread
+                    val f = File(context.cacheDir, "edge_${gen}_$i.mp3")
+                    f.outputStream().use { EdgeTts.synth(part, voice, pct, it) { gen != generation } }
+                    edgeFiles.add(f)
+                    if (i == 0) ui.post { if (gen == generation) playEdge(0, gen) }
+                }
+            } catch (t: Throwable) {
+                ui.post { if (gen == generation && edgeFiles.isEmpty()) { error("Edge voice: ${t.message}"); finished() } }
+            } finally { edgeDone = true }
+        }.start()
+    }
+
+    private fun playEdge(i: Int, gen: Int) {
+        if (gen != generation) return
+        if (i >= edgeFiles.size) {
+            if (edgeDone) { edgeFiles.forEach { it.delete() }; finished() }
+            else ui.postDelayed({ playEdge(i, gen) }, 150)
+            return
+        }
+        player?.release()
+        player = MediaPlayer().apply {
+            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            setDataSource(edgeFiles[i].absolutePath)
+            setOnCompletionListener { playEdge(i + 1, gen) }
+            setOnErrorListener { _, w, _ -> error("Playback error $w"); finished(); true }
+            prepare(); start()
+        }
+    }
+
     private fun playFiles(files: List<File>, i: Int, gen: Int) {
         if (gen != generation) return
         if (i >= files.size) { files.forEach { it.delete() }; finished(); return }
@@ -179,7 +232,9 @@ class Speaker(private val context: Context, private val onState: (Boolean) -> Un
         val gen = ++generation
         current = raw
         onState(true)
-        if (mode == "api") {
+        if (mode == "edge") {
+            speakEdge(text, gen)
+        } else if (mode == "api") {
             val entry = vault.find(apiEntryId)
             if (entry == null) { error("Pick a key for the voice API in Voice settings"); finished(); return }
             speakApi(text, entry, gen)
@@ -210,6 +265,8 @@ class Speaker(private val context: Context, private val onState: (Boolean) -> Un
     private fun error(msg: String) { onError?.invoke(msg) }
 
     companion object {
+        fun isPersian(s: String) = Regex("[\\u0600-\\u06FF]").containsMatchIn(s)
+
         /** Markdown and code are noise when read aloud. */
         fun clean(s: String): String = s
             .replace(Regex("```[\\s\\S]*?```"), " (code) ")

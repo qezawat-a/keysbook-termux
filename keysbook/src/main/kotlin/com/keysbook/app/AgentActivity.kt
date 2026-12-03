@@ -464,7 +464,8 @@ class AgentActivity : Activity() {
         val modes = RadioGroup(this)
         val rbSystem = RadioButton(this).apply { id = View.generateViewId(); text = "Phone voice (installed TTS engines, offline-capable)"; setTextColor(getColor(R.color.text)) }
         val rbApi = RadioButton(this).apply { id = View.generateViewId(); text = "AI voice from my keys (OpenAI-compatible /audio/speech)"; setTextColor(getColor(R.color.text)) }
-        modes.addView(rbSystem); modes.addView(rbApi)
+        val rbEdge = RadioButton(this).apply { id = View.generateViewId(); text = "Edge neural voices (free, online · Dilara / Farid for Persian)"; setTextColor(getColor(R.color.text)) }
+        modes.addView(rbEdge); modes.addView(rbSystem); modes.addView(rbApi)
         form.addView(label("MODE")); form.addView(modes)
 
         val systemBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -493,6 +494,40 @@ class AgentActivity : Activity() {
             }
         })
         form.addView(systemBox)
+
+        val edgeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var edgeFa = speaker.edgeVoiceFa
+        var edgeOther = speaker.edgeVoiceOther
+        var edgeVoices: List<EdgeTts.Voice>? = null
+        fun short(v: String) = v.substringAfterLast('-').removeSuffix("Neural")
+        val faBtn = Button(this).apply { isAllCaps = false; text = "Persian voice: " + short(edgeFa) }
+        val otherBtn = Button(this).apply { isAllCaps = false; text = "Other languages: " + short(edgeOther) }
+        fun pickEdge(persian: Boolean) {
+            fun show(list: List<EdgeTts.Voice>) {
+                val sorted = list.filter { !persian || it.locale.startsWith("fa") || it.name.contains("Multilingual") }
+                    .sortedWith(compareBy({ !it.locale.startsWith("fa") }, { !it.name.contains("Multilingual") }, { it.locale }))
+                AlertDialog.Builder(this).setTitle(if (persian) "Voice for Persian" else "Voice for other languages")
+                    .setItems(sorted.map { "${short(it.name)} · ${it.gender} · ${it.locale}" }.toTypedArray()) { _, i ->
+                        val v = sorted[i].name
+                        if (persian) { edgeFa = v; faBtn.text = "Persian voice: " + short(v) }
+                        else { edgeOther = v; otherBtn.text = "Other languages: " + short(v) }
+                    }.show()
+            }
+            edgeVoices?.let { show(it); return }
+            toast("Loading voices…")
+            Thread {
+                val r = try { EdgeTts.voices() } catch (t: Throwable) { ui.post { toast("Edge voices: ${t.message}") }; null }
+                if (r != null) ui.post { edgeVoices = r; show(r) }
+            }.start()
+        }
+        faBtn.setOnClickListener { pickEdge(true) }
+        otherBtn.setOnClickListener { pickEdge(false) }
+        edgeBox.addView(label("VOICES")); edgeBox.addView(faBtn); edgeBox.addView(otherBtn)
+        edgeBox.addView(TextView(this).apply {
+            text = "Persian text uses the Persian voice automatically. Microsoft's free read-aloud service: needs internet and may change."
+            textSize = 12f; setTextColor(getColor(R.color.text_muted)); setPadding(0, dp(6), 0, 0)
+        })
+        form.addView(edgeBox)
 
         val apiBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var entryId = speaker.apiEntryId
@@ -528,16 +563,20 @@ class AgentActivity : Activity() {
         val auto = CheckBox(this).apply { text = "Read every new answer aloud"; isChecked = speaker.autoRead; setTextColor(getColor(R.color.text)) }
         form.addView(auto)
 
-        fun show(api: Boolean) {
-            systemBox.visibility = if (api) View.GONE else View.VISIBLE
-            apiBox.visibility = if (api) View.VISIBLE else View.GONE
+        fun show(id: Int) {
+            edgeBox.visibility = if (id == rbEdge.id) View.VISIBLE else View.GONE
+            systemBox.visibility = if (id == rbSystem.id) View.VISIBLE else View.GONE
+            apiBox.visibility = if (id == rbApi.id) View.VISIBLE else View.GONE
         }
-        modes.setOnCheckedChangeListener { _, id -> show(id == rbApi.id) }
-        modes.check(if (speaker.mode == "api") rbApi.id else rbSystem.id)
-        show(speaker.mode == "api")
+        val startId = when (speaker.mode) { "api" -> rbApi.id; "edge" -> rbEdge.id; else -> rbSystem.id }
+        modes.setOnCheckedChangeListener { _, id -> show(id) }
+        modes.check(startId)
+        show(startId)
 
         fun apply() {
-            speaker.mode = if (modes.checkedRadioButtonId == rbApi.id) "api" else "system"
+            speaker.mode = when (modes.checkedRadioButtonId) { rbApi.id -> "api"; rbEdge.id -> "edge"; else -> "system" }
+            speaker.edgeVoiceFa = edgeFa
+            speaker.edgeVoiceOther = edgeOther
             speaker.engine = engine
             speaker.apiEntryId = entryId
             speaker.apiModel = model.text.toString().trim().ifBlank { "tts-1" }
