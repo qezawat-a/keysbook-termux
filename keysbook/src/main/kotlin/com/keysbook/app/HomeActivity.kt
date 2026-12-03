@@ -127,9 +127,9 @@ class HomeActivity : Activity() {
         finish()
     }
 
-    private fun row(a: LinearLayout, b: LinearLayout) = LinearLayout(this).apply {
+    private fun row(vararg tiles: LinearLayout) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        addView(a); addView(b)
+        tiles.forEach { addView(it) }
     }
 
     private fun tile(icon: String, title: String, sub: TextView, onClick: () -> Unit) = LinearLayout(this).apply {
