@@ -107,6 +107,12 @@ class Vault(private val vaultFile: File) {
 
     fun find(id: String): Entry? = entries.firstOrNull { it.id == id }
 
+    /** Encrypts [plain] with the vault password (for side stores such as connectors). */
+    fun seal(plain: String): String { check(unlocked) { "vault locked" }; return encrypt(plain, password) }
+
+    /** Inverse of [seal]. */
+    fun unseal(encoded: String): String { check(unlocked) { "vault locked" }; return decrypt(encoded, password) }
+
     private fun persist() {
         if (!unlocked) return
         vaultFile.parentFile?.mkdirs()

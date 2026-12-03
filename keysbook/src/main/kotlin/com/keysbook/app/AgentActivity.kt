@@ -192,7 +192,8 @@ class AgentActivity : Activity() {
         val client = LlmClient(entry.provider, entry.baseUrl, entry.apiKey)
         val skills = SkillStore(this)
         val toolBox = ToolBox(store, skills)
-        val system = store.systemPrompt + skills.promptIndex()
+        val system = store.systemPrompt + skills.promptIndex() +
+            (if (store.toolsEnabled) toolBox.addConnectors(ConnectorStore(this, vault).all()) else "")
         val eng = AgentEngine(client, store.model, toolBox, store.toolsEnabled, system)
         engine = eng
         setRunning(true)
