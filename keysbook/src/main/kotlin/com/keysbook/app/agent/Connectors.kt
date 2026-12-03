@@ -75,7 +75,7 @@ object ConnectorCatalog {
             tokenHint = "Bot token (xoxb-…) or user token (xoxp-…)", tokenUrl = "https://api.slack.com/apps",
             testMethod = "POST", testPath = "/auth.test",
             apiHint = "Slack Web API, e.g. POST /chat.postMessage {\"channel\":…,\"text\":…}, GET /conversations.list"),
-        ConnectorSpec("claude", "Claude", "✳️", "Anthropic API: messages, models",
+        ConnectorSpec("claude", "Claude API", "✳️", "Anthropic API key: messages, models",
             "https://api.anthropic.com/v1", "x-api-key", "",
             mapOf("anthropic-version" to "2023-06-01"),
             "Anthropic API key (sk-ant-…)", "https://console.anthropic.com/settings/keys",
