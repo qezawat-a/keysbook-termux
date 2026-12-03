@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.USE_RESTRICTED_BIOMETRIC" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
 
     <application
         android:allowBackup="true"
@@ -52,6 +55,26 @@
             android:name=".ModelsActivity"
             android:exported="false"
             android:label="@string/models_label" />
+
+        <activity
+            android:name=".AutomationsActivity"
+            android:exported="false"
+            android:label="Automations"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".agent.AutomationReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".agent.AutomationJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <activity
             android:name=".AgentActivity"
