@@ -22,6 +22,8 @@ class HomeActivity : Activity() {
     private lateinit var vault: Vault
     private lateinit var keysSub: TextView
     private lateinit var modelsSub: TextView
+    private lateinit var connSub: TextView
+    private lateinit var grid: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,11 +39,11 @@ class HomeActivity : Activity() {
         // Header
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.primary))
-            setPadding(dp(20), dp(22), dp(20), dp(22))
+            setBackgroundResource(R.drawable.bg_header)
+            setPadding(dp(20), dp(26), dp(20), dp(24))
         }
         header.addView(TextView(this).apply {
-            text = "KeysBook"; textSize = 24f; setTextColor(Color.WHITE)
+            text = "KeysBook"; textSize = 26f; setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         header.addView(TextView(this).apply {
@@ -49,26 +51,35 @@ class HomeActivity : Activity() {
         })
         root.addView(header)
 
-        val grid = LinearLayout(this).apply {
+        grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(14), dp(12), dp(12))
         }
         keysSub = TextView(this)
         modelsSub = TextView(this)
+        connSub = TextView(this)
         grid.addView(row(
-            tile("🔑", "Keys", keysSub) { startActivity(Intent(this, KeysActivity::class.java)) },
+            tile("🔑", "Keys", keysSub) { open(KeysActivity::class.java) },
             tile("👤", "Agent", TextView(this).apply { text = "Chat, tools, MCP, skills" }) {
-                startActivity(Intent(this, AgentActivity::class.java))
+                open(AgentActivity::class.java)
             }
         ))
         grid.addView(row(
             tile("🧠", "Models", modelsSub) { pickKeyForModels() },
+            tile("🔗", "Connectors", connSub) { open(ConnectorsActivity::class.java) }
+        ))
+        grid.addView(row(
             tile("⚙️", "Settings", TextView(this).apply { text = "Lock, updates, about" }) { showSettings() }
         ))
         root.addView(ScrollView(this).apply { addView(grid) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        header.alpha = 0f
+        header.animate().alpha(1f).setDuration(400).start()
+        Ui.staggerIn(Ui.children(grid).flatMap { Ui.children(it as ViewGroup) }, startDelay = 120, step = 70)
     }
+
+    private fun open(cls: Class<*>) { startActivity(Intent(this, cls)); Ui.enter(this) }
 
     override fun onResume() {
         super.onResume()
@@ -76,6 +87,8 @@ class HomeActivity : Activity() {
         val n = vault.entries.size
         keysSub.text = if (n == 1) "1 key saved" else "$n keys saved"
         modelsSub.text = if (n == 0) "Add a key first" else "List and test models"
+        val c = try { com.keysbook.app.agent.ConnectorStore(this, vault).all().count { it.token.isNotBlank() } } catch (_: Throwable) { 0 }
+        connSub.text = if (c == 0) "GitHub, Telegram, Slack…" else "$c connected"
     }
 
     private fun pickKeyForModels() {
@@ -122,8 +135,9 @@ class HomeActivity : Activity() {
     private fun tile(icon: String, title: String, sub: TextView, onClick: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setBackgroundResource(R.drawable.bg_card)
+        setBackgroundResource(R.drawable.bg_card_glow)
         setPadding(dp(12), dp(22), dp(12), dp(22))
+        Ui.pressable(this)
         isClickable = true
         isFocusable = true
         layoutParams = LinearLayout.LayoutParams(0, dp(150), 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
