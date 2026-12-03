@@ -193,7 +193,11 @@ class AgentActivity : Activity() {
         val skills = SkillStore(this)
         val toolBox = ToolBox(store, skills)
         val system = store.systemPrompt + skills.promptIndex() +
-            (if (store.toolsEnabled) toolBox.addConnectors(ConnectorStore(this, vault).all()) else "")
+            (if (store.toolsEnabled) toolBox.addConnectors(ConnectorStore(this, vault).all()) else "") +
+            (intent.getStringExtra(EXTRA_PROJECT)?.let { pid ->
+                val ps = ProjectStore(this)
+                ps.find(pid)?.let { toolBox.addProject(ps, it) }
+            } ?: "")
         val eng = AgentEngine(client, store.model, toolBox, store.toolsEnabled, system)
         engine = eng
         setRunning(true)
@@ -557,6 +561,7 @@ class AgentActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_PROJECT = "project_id"
         private const val REQ_IMAGE = 41
         private const val REQ_FILE = 42
         private const val REQ_VIDEO = 43

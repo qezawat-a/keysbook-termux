@@ -82,6 +82,23 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ProjectsActivity"
+            android:exported="false"
+            android:label="Projects" />
+
+        <activity
+            android:name=".ProjectActivity"
+            android:exported="false"
+            android:label="Project"
+            android:windowSoftInputMode="adjustResize" />
+
+        <provider
+            android:name=".agent.ProjectFileProvider"
+            android:authorities="com.keysbook.app.projectfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <activity
             android:name=".ArtifactActivity"
             android:exported="false"
             android:label="Artifact" />

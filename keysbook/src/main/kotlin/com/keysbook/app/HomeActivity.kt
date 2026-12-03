@@ -24,6 +24,7 @@ class HomeActivity : Activity() {
     private lateinit var modelsSub: TextView
     private lateinit var connSub: TextView
     private lateinit var autoSub: TextView
+    private lateinit var projSub: TextView
     private lateinit var grid: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +61,7 @@ class HomeActivity : Activity() {
         modelsSub = TextView(this)
         connSub = TextView(this)
         autoSub = TextView(this)
+        projSub = TextView(this)
         grid.addView(row(
             tile("🔑", "Keys", keysSub) { open(KeysActivity::class.java) },
             tile("👤", "Agent", TextView(this).apply { text = "Chat, tools, MCP, skills" }) {
@@ -71,7 +73,10 @@ class HomeActivity : Activity() {
             tile("🔗", "Connectors", connSub) { open(ConnectorsActivity::class.java) }
         ))
         grid.addView(row(
-            tile("⚡", "Automations", autoSub) { open(AutomationsActivity::class.java) },
+            tile("📁", "Projects", projSub) { open(ProjectsActivity::class.java) },
+            tile("⚡", "Automations", autoSub) { open(AutomationsActivity::class.java) }
+        ))
+        grid.addView(row(
             tile("⚙️", "Settings", TextView(this).apply { text = "Lock, updates, about" }) { showSettings() }
         ))
         root.addView(ScrollView(this).apply { addView(grid) },
@@ -95,6 +100,8 @@ class HomeActivity : Activity() {
         val autos = com.keysbook.app.agent.AutomationStore(this).all()
         val on = autos.count { it.enabled }
         autoSub.text = if (autos.isEmpty()) "Webhooks, schedules…" else "$on active of ${autos.size}"
+        val np = com.keysbook.app.agent.ProjectStore(this).all().size
+        projSub.text = if (np == 0) "Instructions, files, links" else if (np == 1) "1 project" else "$np projects"
     }
 
     private fun pickKeyForModels() {
