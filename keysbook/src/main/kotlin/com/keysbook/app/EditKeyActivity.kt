@@ -132,8 +132,15 @@ class EditKeyActivity : Activity() {
         if (editing != null) {
             vault.update(editing.copy(provider = providerName, label = label, baseUrl = baseUrl, apiKeys = apiKeys, notes = notes))
         } else {
-            // New key for a provider that already has a card: join that card instead of adding one.
-            val existing = vault.entries.firstOrNull { it.provider == providerName }
+            // New key for the same service that already has a card: join that card instead of adding one.
+            // Same service = same provider and same Base URL; a Custom Provider must also have the same label,
+            // so two different custom providers never merge.
+            val norm = { u: String -> u.trim().trimEnd('/').lowercase() }
+            val isCustom = providerName == "Custom Provider"
+            val existing = vault.entries.firstOrNull {
+                it.provider == providerName && norm(it.baseUrl) == norm(baseUrl) &&
+                    (!isCustom || it.label.trim().equals(label, ignoreCase = true))
+            }
             if (existing == null) {
                 vault.add(Vault.Entry(Vault.newId(), providerName, label, baseUrl, apiKeys, notes))
             } else {
