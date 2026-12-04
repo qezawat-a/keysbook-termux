@@ -14,12 +14,12 @@ data class McpServer(
     val id: String = UUID.randomUUID().toString(),
     var name: String,
     var url: String,
-    var authHeader: String = "",   // e.g. "Bearer xyz" -> Authorization header
+    var authHeader: String = "", // e.g. "Bearer xyz" -> Authorization header
     var enabled: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("id", id).put("name", name).put("url", url)
-        .put("auth", authHeader).put("enabled", enabled)
+    .put("id", id).put("name", name).put("url", url)
+    .put("auth", authHeader).put("enabled", enabled)
 
     companion object {
         fun fromJson(o: JSONObject) = McpServer(
@@ -86,9 +86,9 @@ class McpClient(private val server: McpServer) {
             for (i in 0 until arr.length()) {
                 val t = arr.getJSONObject(i)
                 out.add(McpTool(
-                    t.optString("name"),
-                    t.optString("description"),
-                    t.optJSONObject("inputSchema") ?: JSONObject().put("type", "object").put("properties", JSONObject())
+                        t.optString("name"),
+                        t.optString("description"),
+                        t.optJSONObject("inputSchema") ?: JSONObject().put("type", "object").put("properties", JSONObject())
                 ))
             }
             cursor = res.optString("nextCursor").ifBlank { null }
@@ -123,7 +123,7 @@ class McpClient(private val server: McpServer) {
     }
 
     private fun rpc(method: String, params: JSONObject): JSONObject {
-        val id = ids.getAndIncrement()
+        val id = ids.andIncrement
         val msg = JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", method).put("params", params)
         val reply = post(msg, expectReply = true) ?: throw IllegalStateException("$method: empty reply")
         reply.optJSONObject("error")?.let {

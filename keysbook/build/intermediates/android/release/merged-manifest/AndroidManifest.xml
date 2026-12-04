@@ -8,6 +8,18 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.USE_RESTRICTED_BIOMETRIC"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+        <package android:name="com.anthropic.claude"/>
+        <package android:name="com.openai.chatgpt"/>
+        <package android:name="com.google.android.apps.bard"/>
+        <package android:name="ai.perplexity.app.android"/>
+        <package android:name="org.telegram.messenger"/>
+        <package android:name="com.termux"/>
+    </queries>
     <application android:allowBackup="true" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:supportsRtl="true" android:usesCleartextTraffic="true" android:theme="@style/Theme.KeysBook">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -15,8 +27,23 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".HomeActivity" android:exported="false"/>
+        <activity android:name=".ConnectorsActivity" android:exported="false" android:label="Connectors"/>
         <activity android:name=".KeysActivity" android:exported="false" android:label="@string/keys_title"/>
         <activity android:name=".EditKeyActivity" android:exported="false" android:label="@string/new_key" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ModelsActivity" android:exported="false" android:label="@string/models_label"/>
+        <activity android:name=".AutomationsActivity" android:exported="false" android:label="Automations" android:windowSoftInputMode="adjustResize"/>
+        <receiver android:name=".agent.AutomationReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <service android:name=".agent.AutomationJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <activity android:name=".AgentActivity" android:exported="false" android:label="@string/agent_title" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ProjectsActivity" android:exported="false" android:label="Projects"/>
+        <activity android:name=".ProjectActivity" android:exported="false" android:label="Project" android:windowSoftInputMode="adjustResize"/>
+        <provider android:name=".agent.ProjectFileProvider" android:authorities="com.keysbook.app.projectfiles" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".ArtifactActivity" android:exported="false" android:label="Artifact"/>
     </application>
 </manifest>

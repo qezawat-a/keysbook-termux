@@ -69,6 +69,18 @@
 <string name="test_result_title">Model test</string>
 <string name="base_url_copied">Copied Base URL %1$s</string>
 <string name="remove_key">Remove</string>
+<string name="agent">Agent</string>
+<string name="agent_title">Agent</string>
+<string name="agent_pick_model">Tap to choose a model ▾</string>
+<string name="agent_new">New</string>
+<string name="agent_hint">Message the agent…</string>
+<string name="agent_send">Send</string>
+<string name="agent_attach">Attach</string>
+<string name="agent_no_keys">Add a key first, then pick its model here.</string>
+<string name="agent_choose_key">Choose a key</string>
+<string name="agent_choose_model">Choose a model</string>
+<string name="agent_filter">Filter models…</string>
+<string name="agent_need_model">Choose a model first.</string>
 <style name="Theme.KeysBook" parent="android:Theme.Material">
         <item name="android:colorPrimary">@color/primary</item>
         <item name="android:colorPrimaryDark">@color/primary_dark</item>
