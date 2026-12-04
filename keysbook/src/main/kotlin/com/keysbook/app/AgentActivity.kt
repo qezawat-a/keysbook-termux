@@ -56,6 +56,10 @@ class AgentActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_agent)
+        val termuxOn = com.keysbook.app.agent.PhoneApps.all.any { it.id == "termux_app" &&
+            com.keysbook.app.agent.PhoneApps.enabled(this, it) && com.keysbook.app.agent.PhoneApps.installed(this, it) }
+        if (termuxOn && !com.keysbook.app.agent.TermuxRunner.granted(this))
+            requestPermissions(arrayOf(com.keysbook.app.agent.TermuxRunner.PERMISSION), 77)
 
         vault = AppState.get(this)
         if (!vault.unlocked) {
