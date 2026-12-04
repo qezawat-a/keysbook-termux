@@ -1,0 +1,5 @@
+version: 2
+secret:
+  ignored-matches:
+    - name: Microsoft Edge Read Aloud public client id (not a secret)
+      match: 6A5AA1D4EAFF4E9FB37E23D68491D6F4
