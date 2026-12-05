@@ -231,3 +231,50 @@ fun ToolBox.addConnectors(list: List<Connector>): String {
     }
     return "\n\n## Connected apps\nUse the connector_request tool to act in these apps:\n$lines"
 }
+
+/** File-level GitHub tools (read, list, write+commit) on top of the GitHub connector. */
+fun ToolBox.addGitHub(list: List<Connector>): String {
+    val gh = list.firstOrNull { it.id == "github" && it.enabled && it.token.isNotBlank() } ?: return ""
+    fun enc(p: String) = p.trim('/').split('/').joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    fun q(ref: String) = if (ref.isBlank()) null else JSONObject().put("ref", ref)
+    val repoArg = "repo" to ToolBox.str("owner/name, e.g. qezawat-a/Toobit.Agent")
+    tools.add(Tool("github_list", "List files and folders at a path in a GitHub repo.",
+        ToolBox.obj(repoArg, "path" to ToolBox.str("Folder path, empty for root"), "ref" to ToolBox.str("Branch, empty for default")))
+    { a ->
+        val r = ConnectorHttp.request(gh, "GET", "/repos/${a.optString("repo")}/contents/${enc(a.optString("path"))}", "", q(a.optString("ref")))
+        if (r.code != 200) "HTTP ${r.code}: ${r.body.take(500)}" else try {
+            val arr = JSONArray(r.body)
+            (0 until arr.length()).joinToString("\n") { val o = arr.getJSONObject(it); "${o.optString("type")}  ${o.optString("path")}  ${o.optLong("size")}" }
+        } catch (_: Throwable) { r.body.take(2000) }
+    })
+    tools.add(Tool("github_read_file", "Read a text file from a GitHub repo.",
+        ToolBox.obj(repoArg, "path" to ToolBox.str("File path"), "ref" to ToolBox.str("Branch, empty for default")))
+    { a ->
+        val r = ConnectorHttp.request(gh, "GET", "/repos/${a.optString("repo")}/contents/${enc(a.optString("path"))}", "", q(a.optString("ref")))
+        if (r.code != 200) "HTTP ${r.code}: ${r.body.take(500)}" else try {
+            val b64 = JSONObject(r.body).optString("content").replace("\n", "")
+            val t = String(java.util.Base64.getDecoder().decode(b64), Charsets.UTF_8)
+            if (t.length > 60000) t.take(60000) + "\n…(truncated)" else t
+        } catch (e: Throwable) { "error: ${e.message}" }
+    })
+    tools.add(Tool("github_write_file",
+        "Create or replace a whole file in a GitHub repo and commit it (push). Give the FULL new file content.",
+        ToolBox.obj(repoArg, "path" to ToolBox.str("File path"), "content" to ToolBox.str("Full new file content"),
+            "message" to ToolBox.str("Commit message"), "branch" to ToolBox.str("Branch, empty for default")))
+    { a ->
+        val path = "/repos/${a.optString("repo")}/contents/${enc(a.optString("path"))}"
+        val branch = a.optString("branch")
+        val cur = ConnectorHttp.request(gh, "GET", path, "", q(branch))
+        val sha = if (cur.code == 200) try { JSONObject(cur.body).optString("sha") } catch (_: Throwable) { "" } else ""
+        val body = JSONObject().put("message", a.optString("message").ifBlank { "Update ${a.optString("path")}" })
+            .put("content", java.util.Base64.getEncoder().encodeToString(a.optString("content").toByteArray(Charsets.UTF_8)))
+        if (sha.isNotBlank()) body.put("sha", sha)
+        if (branch.isNotBlank()) body.put("branch", branch)
+        val r = ConnectorHttp.request(gh, "PUT", path, body.toString())
+        if (r.code in 200..201) try {
+            "committed: " + JSONObject(r.body).getJSONObject("commit").optString("html_url")
+        } catch (_: Throwable) { "committed (HTTP ${r.code})" } else "HTTP ${r.code}: ${r.body.take(600)}"
+    })
+    return "\n\nGitHub: use github_list / github_read_file / github_write_file to read and change repos " +
+        "(each write is a commit pushed to the branch). For several files, write them one by one. Use connector_request for PRs, issues, Actions."
+}

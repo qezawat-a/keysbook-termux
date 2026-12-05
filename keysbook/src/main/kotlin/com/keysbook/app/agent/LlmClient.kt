@@ -42,11 +42,19 @@ class LlmClient(
     /** Output token cap sent to the model; dropped for good if the provider rejects it. */
     @Volatile private var maxTokens: Int? = 16384
 
+    /** reasoning_effort (low | medium | high); null = not sent. Dropped if the provider rejects it. */
+    @Volatile var reasoningEffort: String? = null
+
     fun chat(model: String, messages: List<ChatMessage>, tools: JSONArray?, listener: Listener): Reply {
         try {
             return chatOnce(model, messages, tools, listener)
         } catch (e: HttpError) {
             val b = e.body.lowercase()
+            if (reasoningEffort != null && e.code in 400..422 && (b.contains("reasoning") || b.contains("unrecognized") ||
+                    b.contains("unknown") || b.contains("extra") || b.contains("not permitted") || b.contains("unsupported"))) {
+                reasoningEffort = null
+                return chat(model, messages, tools, listener)
+            }
             if (maxTokens != null && e.code in 400..422 &&
                 (b.contains("max_tokens") || b.contains("max_completion") || b.contains("maximum context") ||
                     b.contains("context length") || b.contains("too large"))) {
@@ -63,6 +71,7 @@ class LlmClient(
             put("model", model)
             put("stream", true)
             maxTokens?.let { put("max_tokens", it) }
+            reasoningEffort?.let { put("reasoning_effort", it) }
             put("messages", toWire(messages))
             if (tools != null && tools.length() > 0) {
                 put("tools", tools)
