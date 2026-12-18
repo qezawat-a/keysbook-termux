@@ -202,15 +202,24 @@ class AgentActivity : Activity() {
 
     private fun runAgent(entry: Vault.Entry) {
         val client = LlmClient(entry.provider, entry.baseUrl, entry.apiKey)
+        client.reasoningEffort = store.thinking.takeIf { it != "off" }
         val skills = SkillStore(this)
         val toolBox = ToolBox(store, skills)
         val system = store.systemPrompt + skills.promptIndex() +
-            (if (store.toolsEnabled) toolBox.addConnectors(ConnectorStore(this, vault).all()) + toolBox.addPhoneApps(this) else "") +
+            (if (store.toolsEnabled) ConnectorStore(this, vault).all().let { cs ->
+                toolBox.addConnectors(cs) + toolBox.addGitHub(cs) + toolBox.addPhoneApps(this)
+            } else "") +
             (intent.getStringExtra(EXTRA_PROJECT)?.let { pid ->
                 val ps = ProjectStore(this)
                 ps.find(pid)?.let { toolBox.addProject(ps, it) }
             } ?: "")
-        val eng = AgentEngine(client, store.model, toolBox, store.toolsEnabled, system)
+        val names = toolBox.tools.map { it.name }
+        val eng = AgentEngine(client, store.model, toolBox, store.toolsEnabled, system +
+            (if (store.toolsEnabled) "\n\n## Your tools\nYou can call these tools right now: " + names.joinToString(", ") +
+                ". Use them to do the work yourself. Never say you have no tools, terminal or Git access when a tool above covers it. " +
+                "If the user asks for something no tool covers (for example GitHub without github_* tools), say exactly what to turn on: " +
+                "Connectors > GitHub (token with repo scope) or Connectors > Termux."
+            else ""))
         engine = eng
         setRunning(true)
         val target = chat
@@ -276,6 +285,15 @@ class AgentActivity : Activity() {
 
     // ---------- menu ----------
 
+    private fun showThinking() {
+        val levels = arrayOf("off", "low", "medium", "high")
+        val labels = arrayOf("Off", "Low", "Medium", "High (slower, deeper)")
+        AlertDialog.Builder(this).setTitle("🧠 Thinking level")
+            .setSingleChoiceItems(labels, levels.indexOf(store.thinking).coerceAtLeast(0)) { d, i ->
+                store.thinking = levels[i]; toast("Thinking: " + labels[i]); d.dismiss()
+            }.show()
+    }
+
     private fun showMenu() {
         val items = arrayOf(
             "Chats",
@@ -287,7 +305,8 @@ class AgentActivity : Activity() {
             "Memory",
             "Workspace files",
             "Delete this chat",
-            "🔊 Voice (TTS)"
+            "🔊 Voice (TTS)",
+            "🧠 Thinking: " + store.thinking
         )
         AlertDialog.Builder(this).setItems(items) { _, i ->
             when (i) {
@@ -297,6 +316,7 @@ class AgentActivity : Activity() {
                 3 -> showArtifacts()
                 4 -> editSystemPrompt()
                 5 -> { store.toolsEnabled = !store.toolsEnabled; toast(if (store.toolsEnabled) "Tools on" else "Tools off") }
+                10 -> showThinking()
                 6 -> showText("Memory", if (store.memoryFile.exists()) store.memoryFile.readText() else "(empty)")
                 7 -> showText("Workspace", store.workspace.walkTopDown().filter { it.isFile }
                     .joinToString("\n") { it.relativeTo(store.workspace).path + "  (${it.length()} B)" }.ifBlank { "(empty)" })

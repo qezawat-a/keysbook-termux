@@ -70,6 +70,11 @@ class AgentStore(context: Context) {
         get() = prefs.getString("model", "") ?: ""
         set(v) = prefs.edit().putString("model", v).apply()
 
+    /** Thinking level sent as reasoning_effort: off | low | medium | high. */
+    var thinking: String
+        get() = prefs.getString("thinking", "off") ?: "off"
+        set(v) = prefs.edit().putString("thinking", v).apply()
+
     var toolsEnabled: Boolean
         get() = prefs.getBoolean("tools", true)
         set(v) = prefs.edit().putBoolean("tools", v).apply()
