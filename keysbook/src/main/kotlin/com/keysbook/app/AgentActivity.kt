@@ -200,6 +200,19 @@ class AgentActivity : Activity() {
         runAgent(entry)
     }
 
+    /** Re-runs the last turn: drops the trailing assistant reply and answers the same user message again. */
+    private fun retryLast() {
+        if (running) { toast("Wait for the current answer to finish"); return }
+        val entry = currentEntry()
+        if (entry == null || store.model.isBlank()) { toast(getString(R.string.agent_need_model)); pickKey(); return }
+        val lastUser = chat.messages.indexOfLast { it.role == "user" }
+        if (lastUser < 0) { toast("Nothing to retry yet"); return }
+        while (chat.messages.size > lastUser + 1) chat.messages.removeAt(chat.messages.size - 1)
+        store.save(chat)
+        render()
+        runAgent(entry)
+    }
+
     private fun runAgent(entry: Vault.Entry) {
         val client = LlmClient(entry.provider, entry.baseUrl, entry.apiKey)
         client.reasoningEffort = store.thinking.takeIf { it != "off" }
@@ -690,6 +703,9 @@ class AgentActivity : Activity() {
             speak.setOnClickListener { if (isSpeaking) speaker.stop() else speaker.speak(m.content, vault) }
             v.findViewById<TextView>(R.id.act_select).setOnClickListener { showText("Select text", m.content) }
             v.findViewById<TextView>(R.id.act_more).setOnClickListener { messageActions(m) }
+            val retry = v.findViewById<TextView>(R.id.act_retry)
+            retry.visibility = if (m.role == "assistant" && pos == items.size - 1) View.VISIBLE else View.GONE
+            retry.setOnClickListener { retryLast() }
 
             when (m.role) {
                 "user" -> {

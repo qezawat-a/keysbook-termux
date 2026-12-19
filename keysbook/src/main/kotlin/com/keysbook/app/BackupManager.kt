@@ -29,21 +29,6 @@ import java.util.TimeZone
  * file never contains readable secrets. Project files are embedded as base64 up
  * to 1 MB each; anything larger is listed in "skipped_files" instead. Chats keep
  * only their metadata because full histories are large.
- *
- * Format version 1:
- * {
- *   "version": 1, "app_version": "1.0", "exported_at": "<ISO-8601 UTC>",
- *   "keys_enc": "<sealed {version,keys[]}>",
- *   "connectors_enc": "<sealed {connectors[]}>",
- *   "skills": [ {name,description,content,enabled} ],
- *   "projects": [ {..Project..} ],
- *   "project_files": [ {id,name,b64} ],
- *   "mcp": [ {..McpServer..} ],
- *   "automations": [ {..Automation..} ],
- *   "memory": "<agent memory markdown>",
- *   "chats_meta": [ {id,title,updated} ],
- *   "skipped_files": [ "name", .. ]
- * }
  */
 class BackupManager(private val context: Context, private val vault: Vault) {
 
@@ -57,9 +42,8 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         val memory: Boolean
     )
 
-    // -- Export ---------------------------------------------------------------
+    // Export
 
-    /** Builds the complete backup document. */
     fun export(): JSONObject {
         val agents = AgentStore(context)
 
@@ -140,7 +124,6 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         }
     }
 
-    /** Counts what a backup holds, without applying any of it. */
     fun preview(json: JSONObject): Preview {
         require(json.optInt("version", -1) >= 1) { "not a KeysBook backup" }
 
@@ -169,13 +152,8 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         )
     }
 
-    // -- Restore --------------------------------------------------------------
+    // Restore
 
-    /**
-     * Applies a backup. [merge] keeps existing keys and adds only new ones;
-     * otherwise the vault is replaced. A snapshot of the current state is always
-     * written first so a wrong choice can be undone.
-     */
     fun restore(json: JSONObject, merge: Boolean): String {
         require(json.optInt("version", -1) >= 1) { "not a KeysBook backup" }
 
@@ -188,7 +166,7 @@ class BackupManager(private val context: Context, private val vault: Vault) {
             val incoming = ArrayList<Vault.Entry>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                val keyList = if (o.has("api_keys")) {
+                val keys = if (o.has("api_keys")) {
                     (0 until o.getJSONArray("api_keys").length())
                         .map { o.getJSONArray("api_keys").optString(it) }
                         .filter { it.isNotBlank() }
@@ -201,7 +179,7 @@ class BackupManager(private val context: Context, private val vault: Vault) {
                         provider = o.optString("provider"),
                         label = o.optString("label"),
                         baseUrl = o.optString("base_url"),
-                        apiKeys = keyList,
+                        apiKeys = keys,
                         notes = o.optString("notes")
                     )
                 )
@@ -326,9 +304,8 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         return report.toString()
     }
 
-    // -- Clear ----------------------------------------------------------------
+    // Clear
 
-    /** Removes all stored data but keeps the vault entry itself. */
     fun clearAll() {
         snapshot()
         for (entry in vault.entries.toList()) vault.remove(entry.id)
@@ -341,13 +318,12 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         File(agentDir, "workspace").mkdirs()
     }
 
-    /** Files written by [snapshot], newest last. */
     fun snapshots(): List<File> =
         (File(context.filesDir, "backups").listFiles() ?: emptyArray())
             .filter { it.isFile }
             .sortedBy { it.lastModified() }
 
-    // -- Internals ------------------------------------------------------------
+    // Internals
 
     private fun snapshot() {
         try {

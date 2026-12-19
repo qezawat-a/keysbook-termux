@@ -54,7 +54,7 @@ class BackupRestoreActivity : Activity() {
         refreshLog()
     }
 
-    // -- Actions --------------------------------------------------------------
+    // ── Actions ───────────────────────────────────────────────────────────────
 
     private fun onExport() {
         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -84,9 +84,9 @@ class BackupRestoreActivity : Activity() {
             .setTitle("Restore backup")
             .setMessage(
                 "Choose how to apply this backup.\n\n" +
-                    "Merge adds entries that are not already present.\n" +
-                    "Replace wipes the current vault and restores the backup.\n\n" +
-                    "A snapshot of the current state is saved automatically first."
+                "Merge adds entries that are not already present.\n" +
+                "Replace wipes the current vault and restores the backup.\n\n" +
+                "A snapshot of the current state is saved automatically first."
             )
             .setNegativeButton(R.string.cancel, null)
             .setNeutralButton("Merge") { _, _ -> restore(uri, true) }
@@ -99,7 +99,7 @@ class BackupRestoreActivity : Activity() {
             .setTitle("Clear all data?")
             .setMessage(
                 "Deletes ALL keys, connectors, projects, skills, MCP servers, automations " +
-                    "and agent memory. The vault password stays the same.\n\nThis cannot be undone."
+                "and agent memory. The vault password stays the same.\n\nThis cannot be undone."
             )
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton("Clear everything") { _, _ ->
@@ -114,7 +114,7 @@ class BackupRestoreActivity : Activity() {
             .show()
     }
 
-    // -- Export / import plumbing ---------------------------------------------
+    // ── Export / import plumbing ──────────────────────────────────────────────
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -191,7 +191,7 @@ class BackupRestoreActivity : Activity() {
             JSONObject(ins.bufferedReader().readText())
         } ?: throw IllegalStateException("file could not be opened")
 
-    // -- UI helpers -----------------------------------------------------------
+    // ── UI helpers ────────────────────────────────────────────────────────────
 
     private fun refreshLog() {
         val sb = StringBuilder()

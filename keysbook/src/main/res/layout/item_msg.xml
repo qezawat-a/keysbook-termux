@@ -98,6 +98,19 @@
             android:text="✎ Select" />
 
         <TextView
+            android:id="@+id/act_retry"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:textSize="12sp"
+            android:textColor="@color/text_muted"
+            android:text="🔄 Retry"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/act_more"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
