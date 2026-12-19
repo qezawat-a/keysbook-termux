@@ -117,7 +117,7 @@ class HomeActivity : Activity() {
             }.show()
     }
 
-        private fun showSettings() {
+    private fun showSettings() {
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Throwable) { "?" }
         val items = arrayOf(
             "📦  Backup & Restore",

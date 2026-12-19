@@ -5,7 +5,6 @@
     android:orientation="vertical"
     android:background="@color/bg">
 
-    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -25,14 +24,14 @@
             android:paddingBottom="8dp"
             android:textSize="13sp"
             android:textColor="@color/accent"
-            android:text="Back" />
+            android:text="@string/back" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="16dp"
-            android:text="Backup &amp; Restore"
+            android:text="@string/backup_title"
             android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="#FFFFFFFF" />
@@ -42,14 +41,14 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:padding="12dp">
+        android:padding="12dp"
+        android:clipToPadding="false">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Export -->
             <LinearLayout
                 android:id="@+id/export_btn"
                 android:layout_width="match_parent"
@@ -57,14 +56,14 @@
                 android:orientation="vertical"
                 android:background="@drawable/bg_card_glow"
                 android:padding="18dp"
-                android:layout_marginBottom="6dp"
+                android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Export Backup"
+                    android:text="@string/export_backup"
                     android:textSize="17sp"
                     android:textStyle="bold"
                     android:textColor="@color/text" />
@@ -72,13 +71,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Save all keys, connectors, skills, projects and settings to a JSON file"
+                    android:layout_marginTop="4dp"
                     android:textSize="13sp"
                     android:textColor="@color/text_muted"
-                    android:layout_marginTop="4dp" />
+                    android:text="@string/export_backup_hint" />
             </LinearLayout>
 
-            <!-- Import -->
             <LinearLayout
                 android:id="@+id/import_btn"
                 android:layout_width="match_parent"
@@ -86,14 +84,14 @@
                 android:orientation="vertical"
                 android:background="@drawable/bg_card_glow"
                 android:padding="18dp"
-                android:layout_marginBottom="6dp"
+                android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Import Backup"
+                    android:text="@string/import_backup"
                     android:textSize="17sp"
                     android:textStyle="bold"
                     android:textColor="@color/text" />
@@ -101,13 +99,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Load a previously exported .json backup file"
+                    android:layout_marginTop="4dp"
                     android:textSize="13sp"
                     android:textColor="@color/text_muted"
-                    android:layout_marginTop="4dp" />
+                    android:text="@string/import_backup_hint" />
             </LinearLayout>
 
-            <!-- Restore -->
             <LinearLayout
                 android:id="@+id/restore_btn"
                 android:layout_width="match_parent"
@@ -115,14 +112,14 @@
                 android:orientation="vertical"
                 android:background="@drawable/bg_card_glow"
                 android:padding="18dp"
-                android:layout_marginBottom="6dp"
+                android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Restore"
+                    android:text="@string/restore_backup"
                     android:textSize="17sp"
                     android:textStyle="bold"
                     android:textColor="@color/text" />
@@ -130,13 +127,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Apply an imported backup: Merge (keep both) or Replace (wipe &amp; restore)"
+                    android:layout_marginTop="4dp"
                     android:textSize="13sp"
                     android:textColor="@color/text_muted"
-                    android:layout_marginTop="4dp" />
+                    android:text="@string/restore_backup_hint" />
             </LinearLayout>
 
-            <!-- Clear -->
             <LinearLayout
                 android:id="@+id/clear_btn"
                 android:layout_width="match_parent"
@@ -144,14 +140,14 @@
                 android:orientation="vertical"
                 android:background="@drawable/bg_card"
                 android:padding="18dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="14dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Clear All Data"
+                    android:text="@string/clear_all"
                     android:textSize="17sp"
                     android:textStyle="bold"
                     android:textColor="@color/danger" />
@@ -159,34 +155,30 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Delete everything and start fresh. Vault password stays the same."
+                    android:layout_marginTop="4dp"
                     android:textSize="13sp"
                     android:textColor="@color/text_muted"
-                    android:layout_marginTop="4dp" />
+                    android:text="@string/clear_all_hint" />
             </LinearLayout>
 
-            <!-- Vault summary -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Current vault:"
+                android:text="@string/current_vault"
                 android:textSize="14sp"
                 android:textStyle="bold"
-                android:textColor="@color/text"
-                android:layout_marginTop="6dp" />
+                android:textColor="@color/text" />
 
             <TextView
                 android:id="@+id/log"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textSize="13sp"
-                android:textColor="@color/text_muted"
                 android:layout_marginTop="6dp"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:background="@drawable/bg_card"
                 android:fontFamily="monospace"
-                android:text="Loading..." />
-
+                android:textSize="12sp"
+                android:textColor="@color/text_muted" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

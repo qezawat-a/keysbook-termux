@@ -2,6 +2,7 @@ package com.keysbook.app
 
 import android.content.Context
 import android.util.Base64
+import com.keysbook.app.agent.AgentStore
 import com.keysbook.app.agent.Automation
 import com.keysbook.app.agent.AutomationStore
 import com.keysbook.app.agent.Connector
@@ -21,28 +22,50 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Backup / restore / import / export of all KeysBook data.
+ * Backup / restore / import / export of everything KeysBook stores.
  *
- * Keys and connectors are sealed with the vault password (same OpenSSL
+ * Keys and connectors are sealed with the vault password (the same OpenSSL
  * AES-256-CBC + PBKDF2 scheme as vault.json and connectors.enc), so a backup
- * file never contains readable secrets. Chats keep only metadata because full
- * histories are large; project files are embedded as base64 up to 1 MB each.
+ * file never contains readable secrets. Project files are embedded as base64 up
+ * to 1 MB each; anything larger is listed in "skipped_files" instead. Chats keep
+ * only their metadata because full histories are large.
+ *
+ * Format version 1:
+ * {
+ *   "version": 1, "app_version": "1.0", "exported_at": "<ISO-8601 UTC>",
+ *   "keys_enc": "<sealed {version,keys[]}>",
+ *   "connectors_enc": "<sealed {connectors[]}>",
+ *   "skills": [ {name,description,content,enabled} ],
+ *   "projects": [ {..Project..} ],
+ *   "project_files": [ {id,name,b64} ],
+ *   "mcp": [ {..McpServer..} ],
+ *   "automations": [ {..Automation..} ],
+ *   "memory": "<agent memory markdown>",
+ *   "chats_meta": [ {id,title,updated} ],
+ *   "skipped_files": [ "name", .. ]
+ * }
  */
 class BackupManager(private val context: Context, private val vault: Vault) {
 
     data class Preview(
-        val keys: Int, val connectors: Int, val skills: Int, val projects: Int,
-        val mcp: Int, val automations: Int, val memory: Boolean
+        val keys: Int,
+        val connectors: Int,
+        val skills: Int,
+        val projects: Int,
+        val mcp: Int,
+        val automations: Int,
+        val memory: Boolean
     )
 
-    // ── Export ────────────────────────────────────────────────────────────────
+    // -- Export ---------------------------------------------------------------
 
+    /** Builds the complete backup document. */
     fun export(): JSONObject {
-        val agentStore = AgentStore(context)
+        val agents = AgentStore(context)
 
-        val keysRaw = JSONArray()
+        val keysArr = JSONArray()
         for (e in vault.entries) {
-            keysRaw.put(JSONObject().apply {
+            keysArr.put(JSONObject().apply {
                 put("id", e.id)
                 put("provider", e.provider)
                 put("label", e.label)
@@ -52,16 +75,22 @@ class BackupManager(private val context: Context, private val vault: Vault) {
                 put("notes", e.notes)
             })
         }
-        val keysEnc = vault.seal(JSONObject().put("version", 1).put("keys", keysRaw).toString())
+        val keysSealed = vault.seal(
+            JSONObject().put("version", 1).put("keys", keysArr).toString()
+        )
 
         val connArr = JSONArray()
         for (c in ConnectorStore(context, vault).all()) connArr.put(c.toJson())
-        val connEnc = vault.seal(JSONObject().put("connectors", connArr).toString())
+        val connSealed = vault.seal(JSONObject().put("connectors", connArr).toString())
 
         val skillsArr = JSONArray()
-        for (s in SkillStore(context).all()) skillsArr.put(JSONObject()
-            .put("name", s.name).put("description", s.description)
-            .put("content", s.content).put("enabled", s.enabled))
+        for (s in SkillStore(context).all()) {
+            skillsArr.put(JSONObject()
+                .put("name", s.name)
+                .put("description", s.description)
+                .put("content", s.content)
+                .put("enabled", s.enabled))
+        }
 
         val projects = ProjectStore(context)
         val projArr = JSONArray()
@@ -71,8 +100,10 @@ class BackupManager(private val context: Context, private val vault: Vault) {
             projArr.put(p.toJson())
             for (f in projects.files(p.id)) {
                 if (f.length() <= MAX_EMBED) {
-                    projFiles.put(JSONObject().put("id", p.id).put("name", f.name)
-                        .put("b64", b64encode(f.readBytes())))
+                    projFiles.put(JSONObject()
+                        .put("id", p.id)
+                        .put("name", f.name)
+                        .put("b64", encode(f.readBytes())))
                 } else {
                     skipped.put(f.name)
                 }
@@ -85,18 +116,19 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         val autoArr = JSONArray()
         for (a in AutomationStore(context).all()) autoArr.put(a.toJson())
 
-        val memory = agentStore.memoryFile.takeIf { it.exists() }?.readText() ?: ""
+        val memory = agents.memoryFile.takeIf { it.exists() }?.readText().orEmpty()
 
         val chatMeta = JSONArray()
-        for (c in agentStore.list()) chatMeta.put(JSONObject()
-            .put("id", c.id).put("title", c.title).put("updated", c.updated))
+        for (c in agents.list()) {
+            chatMeta.put(JSONObject().put("id", c.id).put("title", c.title).put("updated", c.updated))
+        }
 
         return JSONObject().apply {
-            put("version", 1)
+            put("version", FORMAT_VERSION)
             put("app_version", appVersion())
             put("exported_at", utcNow())
-            put("keys_enc", keysEnc)
-            put("connectors_enc", connEnc)
+            put("keys_enc", keysSealed)
+            put("connectors_enc", connSealed)
             put("skills", skillsArr)
             put("projects", projArr)
             put("project_files", projFiles)
@@ -108,176 +140,199 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         }
     }
 
+    /** Counts what a backup holds, without applying any of it. */
     fun preview(json: JSONObject): Preview {
-        val ver = json.optInt("version", -1)
-        if (ver < 1) throw IllegalArgumentException("Unknown backup version: $ver")
+        require(json.optInt("version", -1) >= 1) { "not a KeysBook backup" }
 
         var keys = 0
         try {
             val raw = vault.unseal(json.optString("keys_enc"))
             keys = JSONObject(raw).optJSONArray("keys")?.length() ?: 0
-        } catch (_: Throwable) { }
+        } catch (_: Throwable) {
+        }
 
-        var conns = 0
+        var connectors = 0
         try {
             val raw = vault.unseal(json.optString("connectors_enc"))
-            conns = JSONObject(raw).optJSONArray("connectors")?.length() ?: 0
-        } catch (_: Throwable) { }
+            connectors = JSONObject(raw).optJSONArray("connectors")?.length() ?: 0
+        } catch (_: Throwable) {
+        }
 
         return Preview(
             keys = keys,
-            connectors = conns,
-            skills = count(json.optJSONArray("skills")),
-            projects = count(json.optJSONArray("projects")),
-            mcp = count(json.optJSONArray("mcp")),
-            automations = count(json.optJSONArray("automations")),
+            connectors = connectors,
+            skills = size(json.optJSONArray("skills")),
+            projects = size(json.optJSONArray("projects")),
+            mcp = size(json.optJSONArray("mcp")),
+            automations = size(json.optJSONArray("automations")),
             memory = json.optString("memory").isNotBlank()
         )
     }
 
-    // ── Restore ───────────────────────────────────────────────────────────────
+    // -- Restore --------------------------------------------------------------
 
-    fun restore(json: JSONObject, merge: Boolean, ctx: Context): String {
-        val ver = json.optInt("version", -1)
-        if (ver < 1) throw IllegalArgumentException("Unknown backup version: $ver")
+    /**
+     * Applies a backup. [merge] keeps existing keys and adds only new ones;
+     * otherwise the vault is replaced. A snapshot of the current state is always
+     * written first so a wrong choice can be undone.
+     */
+    fun restore(json: JSONObject, merge: Boolean): String {
+        require(json.optInt("version", -1) >= 1) { "not a KeysBook backup" }
 
-        val sb = StringBuilder()
-        snapshotCurrent()
+        val report = StringBuilder()
+        snapshot()
 
         try {
             val raw = vault.unseal(json.optString("keys_enc"))
             val arr = JSONObject(raw).optJSONArray("keys") ?: JSONArray()
-            val loaded = mutableListOf<Vault.Entry>()
+            val incoming = ArrayList<Vault.Entry>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                val apiKeys = if (o.has("api_keys")) {
+                val keyList = if (o.has("api_keys")) {
                     (0 until o.getJSONArray("api_keys").length())
                         .map { o.getJSONArray("api_keys").optString(it) }
                         .filter { it.isNotBlank() }
-                } else listOf(o.optString("api_key")).filter { it.isNotBlank() }
-                loaded.add(Vault.Entry(
-                    o.optString("id", Vault.newId()),
-                    o.optString("provider"),
-                    o.optString("label"),
-                    o.optString("base_url"),
-                    apiKeys,
-                    o.optString("notes")
-                ))
+                } else {
+                    listOf(o.optString("api_key")).filter { it.isNotBlank() }
+                }
+                incoming.add(
+                    Vault.Entry(
+                        id = o.optString("id").ifBlank { Vault.newId() },
+                        provider = o.optString("provider"),
+                        label = o.optString("label"),
+                        baseUrl = o.optString("base_url"),
+                        apiKeys = keyList,
+                        notes = o.optString("notes")
+                    )
+                )
             }
             if (merge) {
-                for (e in loaded) {
-                    val dup = vault.entries.any {
+                var added = 0
+                for (e in incoming) {
+                    val duplicate = vault.entries.any {
                         it.provider == e.provider && it.baseUrl == e.baseUrl && it.apiKey == e.apiKey
                     }
-                    if (!dup) vault.entries.add(e)
+                    if (!duplicate) {
+                        vault.add(e)
+                        added++
+                    }
                 }
+                report.append("Keys: ").append(added).append(" added")
+                report.append(", ").append(vault.entries.size).append(" total\n")
             } else {
-                vault.entries.clear()
-                vault.entries.addAll(loaded)
+                for (old in vault.entries.toList()) vault.remove(old.id)
+                for (e in incoming) vault.add(e)
+                report.append("Keys: ").append(vault.entries.size).append(" restored\n")
             }
-            vault.persist()
-            sb.append("Keys: ${vault.entries.size} saved\n")
-        } catch (e: Exception) {
-            sb.append("Keys: failed (${e.message})\n")
+        } catch (t: Throwable) {
+            report.append("Keys: failed (").append(t.message).append(")\n")
         }
 
         try {
             val raw = vault.unseal(json.optString("connectors_enc"))
             val arr = JSONObject(raw).optJSONArray("connectors") ?: JSONArray()
-            val list = (0 until arr.length()).map { Connector.fromJson(arr.getJSONObject(it)) }.toMutableList()
+            val list = (0 until arr.length()).map { Connector.fromJson(arr.getJSONObject(it)) }
             ConnectorStore(context, vault).saveAll(list)
-            sb.append("Connectors: ${list.size} restored\n")
-        } catch (e: Exception) {
-            sb.append("Connectors: failed (${e.message})\n")
+            report.append("Connectors: ").append(list.size).append(" restored\n")
+        } catch (t: Throwable) {
+            report.append("Connectors: failed (").append(t.message).append(")\n")
         }
 
         try {
             val arr = json.optJSONArray("skills") ?: JSONArray()
             val list = (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                Skill(o.optString("name"), o.optString("description"),
-                    o.optString("content"), o.optBoolean("enabled", true))
+                Skill(
+                    name = o.optString("name"),
+                    description = o.optString("description"),
+                    content = o.optString("content"),
+                    enabled = o.optBoolean("enabled", true)
+                )
             }
             SkillStore(context).saveAll(list)
-            sb.append("Skills: ${list.size} restored\n")
-        } catch (e: Exception) {
-            sb.append("Skills: failed (${e.message})\n")
+            report.append("Skills: ").append(list.size).append(" restored\n")
+        } catch (t: Throwable) {
+            report.append("Skills: failed (").append(t.message).append(")\n")
         }
 
         try {
             val arr = json.optJSONArray("projects") ?: JSONArray()
-            val pFiles = json.optJSONArray("project_files") ?: JSONArray()
-            val map = HashMap<String, String>()
-            for (i in 0 until pFiles.length()) {
-                val o = pFiles.getJSONObject(i)
-                map[o.getString("id") + "/" + o.getString("name")] = o.getString("b64")
+            val files = json.optJSONArray("project_files") ?: JSONArray()
+            val blobs = HashMap<String, String>()
+            for (i in 0 until files.length()) {
+                val o = files.getJSONObject(i)
+                blobs[o.optString("id") + "/" + o.optString("name")] = o.optString("b64")
             }
             val store = ProjectStore(context)
-            var n = 0
+            var count = 0
             for (i in 0 until arr.length()) {
                 val p = Project.fromJson(arr.getJSONObject(i))
                 store.upsert(p)
                 val dir = store.dir(p.id)
                 dir.mkdirs()
-                for (f in store.files(p.id)) { }
                 val prefix = p.id + "/"
-                for ((k, b64) in map) {
-                    if (!k.startsWith(prefix)) continue
+                for ((key, b64) in blobs) {
+                    if (!key.startsWith(prefix)) continue
                     try {
-                        File(dir, k.removePrefix(prefix)).writeBytes(b64decode(b64))
-                    } catch (_: Throwable) { }
+                        File(dir, key.removePrefix(prefix)).writeBytes(decode(b64))
+                    } catch (_: Throwable) {
+                    }
                 }
-                n++
+                count++
             }
-            sb.append("Projects: $n restored\n")
-        } catch (e: Exception) {
-            sb.append("Projects: failed (${e.message})\n")
+            report.append("Projects: ").append(count).append(" restored\n")
+        } catch (t: Throwable) {
+            report.append("Projects: failed (").append(t.message).append(")\n")
         }
 
         try {
             val arr = json.optJSONArray("mcp") ?: JSONArray()
-            val list = (0 until arr.length()).map { McpServer.fromJson(arr.getJSONObject(it)) }.toMutableList()
+            val list = (0 until arr.length()).map { McpServer.fromJson(arr.getJSONObject(it)) }
             McpStore(context).saveAll(list)
-            sb.append("MCP servers: ${list.size} restored\n")
-        } catch (e: Exception) {
-            sb.append("MCP: failed (${e.message})\n")
+            report.append("MCP servers: ").append(list.size).append(" restored\n")
+        } catch (t: Throwable) {
+            report.append("MCP: failed (").append(t.message).append(")\n")
         }
 
         try {
             val arr = json.optJSONArray("automations") ?: JSONArray()
-            val list = (0 until arr.length()).map { Automation.fromJson(arr.getJSONObject(it)) }.toMutableList()
+            val list = (0 until arr.length()).map { Automation.fromJson(arr.getJSONObject(it)) }
             AutomationStore(context).saveAll(list)
-            sb.append("Automations: ${list.size} restored\n")
-        } catch (e: Exception) {
-            sb.append("Automations: failed (${e.message})\n")
+            report.append("Automations: ").append(list.size).append(" restored\n")
+        } catch (t: Throwable) {
+            report.append("Automations: failed (").append(t.message).append(")\n")
         }
 
         try {
             val text = json.optString("memory")
-            val memFile = AgentStore(context).memoryFile
-            memFile.parentFile?.mkdirs()
-            memFile.writeText(text)
-            sb.append("Memory: ${if (text.isNotBlank()) "restored" else "empty"}\n")
-        } catch (e: Exception) {
-            sb.append("Memory: failed (${e.message})\n")
+            val file = AgentStore(context).memoryFile
+            file.parentFile?.mkdirs()
+            file.writeText(text)
+            report.append("Memory: ").append(if (text.isNotBlank()) "restored" else "empty").append("\n")
+        } catch (t: Throwable) {
+            report.append("Memory: failed (").append(t.message).append(")\n")
         }
 
         val skipped = json.optJSONArray("skipped_files")
         if (skipped != null && skipped.length() > 0) {
-            sb.append("\n${skipped.length()} file(s) over 1 MB were skipped:\n")
-            for (i in 0 until skipped.length()) sb.append("  - ${skipped.getString(i)}\n")
+            report.append("\n").append(skipped.length())
+                .append(" file(s) over 1 MB were not included:\n")
+            for (i in 0 until skipped.length()) {
+                report.append("  - ").append(skipped.optString(i)).append("\n")
+            }
         }
 
-        sb.append("\nRestore complete.")
-        return sb.toString()
+        report.append("\nRestore complete.")
+        return report.toString()
     }
 
-    // ── Clear ─────────────────────────────────────────────────────────────────
+    // -- Clear ----------------------------------------------------------------
 
-    fun clearAll(ctx: Context) {
-        snapshotCurrent()
-        vault.entries.clear()
-        vault.persist()
+    /** Removes all stored data but keeps the vault entry itself. */
+    fun clearAll() {
+        snapshot()
+        for (entry in vault.entries.toList()) vault.remove(entry.id)
+
         val agentDir = File(context.filesDir, "agent")
         agentDir.deleteRecursively()
         agentDir.mkdirs()
@@ -286,29 +341,48 @@ class BackupManager(private val context: Context, private val vault: Vault) {
         File(agentDir, "workspace").mkdirs()
     }
 
-    private fun snapshotCurrent() {
+    /** Files written by [snapshot], newest last. */
+    fun snapshots(): List<File> =
+        (File(context.filesDir, "backups").listFiles() ?: emptyArray())
+            .filter { it.isFile }
+            .sortedBy { it.lastModified() }
+
+    // -- Internals ------------------------------------------------------------
+
+    private fun snapshot() {
         try {
             val dir = File(context.filesDir, "backups")
             dir.mkdirs()
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            File(dir, "snapshot_$ts.json").writeText(export().toString(2))
-        } catch (_: Throwable) { }
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            File(dir, "snapshot_$stamp.json").writeText(export().toString(2))
+            val all = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }
+            if (all != null && all.size > MAX_SNAPSHOTS) {
+                all.take(all.size - MAX_SNAPSHOTS).forEach { it.delete() }
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     private fun appVersion(): String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
-    } catch (_: Throwable) { "?" }
+    } catch (_: Throwable) {
+        "?"
+    }
 
-    private fun utcNow(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }.format(Date())
+    private fun utcNow(): String =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+            .format(Date())
 
-    private fun b64encode(b: ByteArray): String = Base64.encodeToString(b, Base64.NO_WRAP)
-    private fun b64decode(s: String): ByteArray = Base64.decode(s, Base64.DEFAULT)
+    private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
-    private fun count(a: JSONArray?): Int = a?.length() ?: 0
+    private fun decode(text: String): ByteArray = Base64.decode(text, Base64.DEFAULT)
+
+    private fun size(arr: JSONArray?): Int = arr?.length() ?: 0
 
     companion object {
+        const val FORMAT_VERSION = 1
         private const val MAX_EMBED = 1_000_000L
+        private const val MAX_SNAPSHOTS = 10
     }
 }
