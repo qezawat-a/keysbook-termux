@@ -76,4 +76,23 @@
     <string name="agent_choose_model">Choose a model</string>
     <string name="agent_filter">Filter models…</string>
     <string name="agent_need_model">Choose a model first.</string>
+
+    <string name="backup_title">Backup &amp; Restore</string>
+    <string name="export_backup">Export Backup</string>
+    <string name="import_backup">Import Backup</string>
+    <string name="restore_backup">Restore</string>
+    <string name="clear_all">Clear All Data</string>
+    <string name="backup_exported">Backup exported successfully</string>
+    <string name="backup_restored">Backup restored successfully</string>
+    <string name="backup_failed">Backup failed: %1$s</string>
+    <string name="backup_cancelled">Cancelled</string>
+    <string name="confirm_restore">Restore backup?</string>
+    <string name="confirm_restore_msg">This will replace your current data with the backup. A snapshot of your current state is saved automatically first.</string>
+    <string name="confirm_clear">Clear all data?</string>
+    <string name="confirm_clear_msg">This deletes ALL keys, connectors, projects, skills, automations, MCP servers, chats and memory. The vault password is kept.</string>
+    <string name="merge">Merge</string>
+    <string name="replace">Replace</string>
+    <string name="restore_preview_title">Backup Preview</string>
+    <string name="restore_complete">Restore complete</string>
+    <string name="current_vault">Current vault:</string>
 </resources>

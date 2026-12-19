@@ -117,15 +117,21 @@ class HomeActivity : Activity() {
             }.show()
     }
 
-    private fun showSettings() {
+        private fun showSettings() {
         val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Throwable) { "?" }
-        val items = arrayOf("🔒  Lock vault", "⬇️  Check for updates", "ℹ️  About (v$version)")
+        val items = arrayOf(
+            "📦  Backup & Restore",
+            "🔒  Lock vault",
+            "⬇️  Check for updates",
+            "ℹ️  About (v$version)"
+        )
         AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, i ->
             when (i) {
-                0 -> lockVault()
-                1 -> startActivity(Intent(Intent.ACTION_VIEW,
+                0 -> open(BackupRestoreActivity::class.java)
+                1 -> lockVault()
+                2 -> startActivity(Intent(Intent.ACTION_VIEW,
                     Uri.parse("https://github.com/qezawat-a/keysbook-termux/releases/latest")))
-                2 -> AlertDialog.Builder(this).setTitle("KeysBook v$version")
+                3 -> AlertDialog.Builder(this).setTitle("KeysBook v$version")
                     .setMessage("Encrypted API key vault, model tester and AI agent.")
                     .setPositiveButton(R.string.ok, null).show()
             }

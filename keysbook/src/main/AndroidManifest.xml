@@ -112,6 +112,12 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        
+        <activity
+            android:name=".BackupRestoreActivity"
+            android:exported="false"
+            android:label="@string/backup_title" />
+
         <activity
             android:name=".ArtifactActivity"
             android:exported="false"

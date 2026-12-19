@@ -4,6 +4,7 @@
 Keys are encrypted at rest with OpenSSL AES-256-CBC and PBKDF2.
 """
 from __future__ import annotations
+from datetime import datetime
 import base64, getpass, json, os, subprocess, sys
 from pathlib import Path
 from urllib.parse import urljoin
@@ -242,11 +243,55 @@ def key_table(items):
     console.print(table)
 
 
+
+def backup_export(password: str) -> None:
+    """Export vault to a JSON backup file (unencrypted, for transfer)."""
+    items = load_vault()
+    if not items:
+        print("No keys to export."); return
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    path = APP_DIR / f"backup_{ts}.json"
+    data = {"version": 1, "exported_at": datetime.now().isoformat(), "keys": items}
+    path.parent.mkdir(exist_ok=True)
+    # Write unencrypted for now (user controls the file)
+    with open(path, "w") as f: json.dump(data, f, indent=2)
+    print(f"Exported {len(items)} key(s) to {path}")
+
+def backup_import(password: str) -> None:
+    """Import keys from a backup JSON file."""
+    import os
+    backup_dir = APP_DIR
+    backups = sorted(backup_dir.glob("backup_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not backups:
+        print("No backup files found in ~/.keysbook/"); return
+    print("Available backups:")
+    for i, p in enumerate(backups[:10], 1):
+        print(f"  {i}. {p.name}")
+    choice = Prompt.ask("[accent]Backup number | Enter=cancel[/accent]", default="").strip()
+    if not choice: return
+    try:
+        idx = int(choice) - 1
+        path = backups[idx]
+    except (ValueError, IndexError):
+        print("[bad]Invalid selection.[/bad]"); return
+    with open(path) as f:
+        data = json.load(f)
+    items = data.get("keys", [])
+    if not items:
+        print("[bad]No keys in this backup.[/bad]"); return
+    existing = load_vault()
+    for item in items:
+        if not any(existing[i].get("provider") == item.get("provider") and 
+                   existing[i].get("api_key") == item.get("api_key") for i in range(len(existing))):
+            existing.append(item)
+    save_vault(existing, password)
+    print(f"Imported {len(items)} key(s). Total now: {len(existing)}")
+
 def main():
     console.print(Panel.fit("[title]KeysBook[/title]\n[muted]Fast API Model Browser for Termux[/muted]", border_style="cyan"))
     items = load_vault()
     while True:
-        console.print(Panel("[accent]1[/accent] Add API key    [accent]2[/accent] List keys    [accent]3[/accent] Models\n[accent]4[/accent] Copy key       [accent]5[/accent] Copy URL     [accent]6[/accent] Delete\n[accent]0[/accent] Exit", title="[title]Main Menu[/title]", border_style="cyan"))
+        console.print(Panel("[accent]1[/accent] Add API key    [accent]2[/accent] List keys    [accent]3[/accent] Models\n[accent]4[/accent] Copy key       [accent]5[/accent] Copy URL     [accent]6[/accent] Delete\n[accent]7[/accent] Export backup  [accent]8[/accent] Import backup  [accent]0[/accent] Exit", title="[title]Main Menu[/title]", border_style="cyan"))
         c = Prompt.ask("[accent]Select[/accent]", default="0").strip()
         if c == "1": add_key(items)
         elif c == "2":
@@ -268,6 +313,10 @@ def main():
             try:
                 del items[int(Prompt.ask("Delete number"))-1]; save_vault(items, getpass.getpass("Vault password to save: "))
             except (ValueError, IndexError): console.print("[bad]Invalid selection.[/bad]")
+        elif c == "7":
+            backup_export(getpass.getpass("Vault password: "))
+        elif c == "8":
+            backup_import(getpass.getpass("Vault password to save: "))
         elif c == "0": break
 
 if __name__ == "__main__": main()
