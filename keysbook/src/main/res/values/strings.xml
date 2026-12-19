@@ -95,4 +95,9 @@
     <string name="restore_preview_title">Backup Preview</string>
     <string name="restore_complete">Restore complete</string>
     <string name="current_vault">Current vault:</string>
+    <string name="back">Back</string>
+    <string name="export_backup_hint">Save every key, connector, skill, project and setting to one JSON file.</string>
+    <string name="import_backup_hint">Open a backup file and check what it contains before applying it.</string>
+    <string name="restore_backup_hint">Merge the imported backup into this vault, or replace everything with it.</string>
+    <string name="clear_all_hint">Delete every key and all agent data. The vault password stays the same.</string>
 </resources>
